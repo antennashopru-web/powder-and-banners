@@ -70,6 +70,8 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
 
     private var optDiff = 1
     private var optSize = 80
+    /** пакт о ненападении в начале битвы, минут */
+    private var optTruce = 10
     private var soundOn = true
 
     // экраны
@@ -265,6 +267,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         if (it != null && it.hasExtra("start")) {
             optDiff = it.getIntExtra("start", 1).coerceIn(0, 2)
             optSize = it.getIntExtra("size", 80)
+            optTruce = it.getIntExtra("truce", 0)
             if (it.getBooleanExtra("gfx2d", false)) set3d(false, save = false)
             v3?.cam?.yaw = it.getFloatExtra("yaw", 0f).toDouble()
             startGame()
@@ -507,6 +510,11 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         c.addView(menuIcons, LinearLayout.LayoutParams(WC, WC).apply { bottomMargin = dp(4) })
         c.addView(row("Противник", seg(arrayOf("Лёгкий", "Обычный", "Трудный"), 1) { optDiff = it }))
         c.addView(row("Карта", seg(arrayOf("Малая", "Средняя", "Большая"), 1) { optSize = intArrayOf(64, 80, 100)[it] }))
+        val truces = intArrayOf(0, 5, 10, 15)
+        optTruce = prefs.getInt("truce", 10)
+        c.addView(row("Пакт о ненападении", seg(arrayOf("Нет", "5 мин", "10 мин", "15 мин"), truces.indexOf(optTruce).coerceAtLeast(0)) {
+            optTruce = truces[it]; prefs.edit().putInt("truce", optTruce).apply()
+        }))
         use3d = gl3 && prefs.getBoolean("3d", true)
         gfxRow = row("Графика", seg(arrayOf("3D", "2D"), if (use3d) 0 else 1) { set3d(it == 0) })
         gfxRow.visibility = if (gl3) View.VISIBLE else View.GONE
@@ -540,6 +548,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             "<b>Герой Генерал:</b> нанимается в Ратуше, один на армию. Сильный боец, со временем сам залечивает раны. Свои войска рядом с ним бьют на четверть сильнее и получают меньше урона. Вокруг него видно золотое кольцо.",
             "<b>Осадная башня:</b> строится в Литейной. Отправьте её к вражеской стене: когда башня встанет вплотную, с неё перекинут мостик, и ваши войска пройдут поверх стены, не ломая её. Башню берегите от пушек.",
             "<b>Стены и ворота:</b> выберите «Стена» и проведите пальцем по земле: стена тянется по прямой, по 10 камня за кусок. Ворота пропускают только своих, их можно поставить прямо на стену. Враг стену не обходит, а проламывает, пушки делают это быстрее всех.",
+            "<b>Пакт о ненападении:</b> перед битвой выберите в меню срок пакта. Пока идёт таймер вверху экрана, ни вы, ни противник не можете нападать: стройте город и армию. Когда срок выйдет, начнётся война.",
             "<b>Драконы:</b> стройте логово дракона. Драконы летают над лесом и водой и жгут огнём всё вокруг цели. Пикинёры, рейтары и пушки до них не достают: сбивают их мушкетёры, башни и ратуша.",
         )
         for (p in ps) help.addView(tv(html(p), 13.5f).apply { setLineSpacing(0f, 1.25f); setPadding(0, dp(6), 0, 0) })
@@ -755,7 +764,9 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         val R = g.res[0]
         for (r in 0..3) resTv[r]!!.text = RICON[r] + " " + floor(R[r]).toInt()
         resTv[4]!!.text = "👥 " + g.pop[0] + "/" + g.cap[0]
-        if (g.mission >= 0 && !demo) { objTv.text = "⚑ " + Campaign.status(g); objTv.visibility = View.VISIBLE } else objTv.visibility = View.GONE
+        if (g.mission >= 0 && !demo) { objTv.text = "⚑ " + Campaign.status(g); objTv.visibility = View.VISIBLE }
+        else if (g.peace && !demo) { objTv.text = g.truceText(); objTv.visibility = View.VISIBLE }
+        else objTv.visibility = View.GONE
         resTv[4]!!.setTextColor(if (g.pop[0] >= g.cap[0]) 0xffff8a7a.toInt() else CREAM)
         for (r in 0..3) resTv[r]!!.setTextColor(if (R[r] < 20) 0xffffb08a.toInt() else CREAM)
     }
@@ -1114,8 +1125,9 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     private fun startGame() {
         val v = gv ?: return
         val g = Game(optSize, optDiff, false, this, v.vwDp, v.vhDp)
+        g.startTruce(optTruce * 60.0)
         launch(g)
-        hud.postDelayed({ if (G === g) toast("Выделите крестьян и постройте ферму и дома") }, 800)
+        hud.postDelayed({ if (G === g) toast(if (optTruce > 0) "Пакт о ненападении на $optTruce мин: стройтесь спокойно, никто не нападёт" else "Выделите крестьян и постройте ферму и дома") }, 800)
     }
 
     /** сколько миссий кампании пройдено (следующая по счёту открыта) */

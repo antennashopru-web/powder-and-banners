@@ -128,6 +128,10 @@ jobs:
             adb shell am start -n ru.argeda.powder/.MainActivity --ei mission 1 --ei speed 3
             sleep 45
             adb exec-out screencap -p > shots/16-mission-hold.png
+            adb shell am force-stop ru.argeda.powder
+            adb shell am start -n ru.argeda.powder/.MainActivity --ei start 1 --ei truce 10
+            sleep 30
+            adb exec-out screencap -p > shots/17-truce.png
             adb logcat -d > shots/logcat.txt || true
 
       - uses: actions/upload-artifact@v4

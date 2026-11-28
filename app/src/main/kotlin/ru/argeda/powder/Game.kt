@@ -84,6 +84,14 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     var winner = -1
     /** номер миссии кампании или -1 для обычной битвы */
     var mission = -1
+    /** пакт о ненападении: сколько секунд ещё нельзя атаковать */
+    var truce = 0.0
+    val peace get() = truce > 0
+    fun startTruce(sec: Double) {
+        truce = sec
+        for (a in ai) if (a != null && a.nextAttack < sec + 20) a.nextAttack = sec + 20
+    }
+    fun truceText(): String { val s = ceil(truce).toInt(); return "🕊 Пакт о ненападении: " + (s / 60) + ":" + (s % 60).toString().padStart(2, '0') }
     var fogT = 0.0
     var aiT = 0.0
     var endT = 0.0
@@ -127,7 +135,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     }
     fun barTeam(i: Int): Int { val v = barrier[i].toInt(); return if (v == 0) -1 else if (v >= 4) v - 4 else v - 1 }
     /** чужая стена или ворота: путь через неё возможен, если проломить */
-    fun breakable(i: Int): Boolean = walkTeam >= 0 && barrier[i].toInt() != 0 && barTeam(i) != walkTeam
+    fun breakable(i: Int): Boolean = !peace && walkTeam >= 0 && barrier[i].toInt() != 0 && barTeam(i) != walkTeam
     /** соседние стены/ворота той же команды: биты 1 восток, 2 юг, 4 запад, 8 север */
     fun wallLinks(b: Bld): Int = wallLinksAt(b.tx, b.ty, b.team)
     fun wallLinksAt(tx: Int, ty: Int, team: Int): Int {
@@ -520,7 +528,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     /** герой жив или уже учится */
     fun hasHero(team: Int) = units.any { it.team == team && !it.dead && it.type == U_HERO } || blds.any { it.team == team && !it.dead && it.queue.contains(U_HERO) }
     private var auraT = 0.0
-    fun nearestEnemyWall(u: Unt, r: Double): Bld? = blds.filter { !it.dead && it.team != u.team && it.team >= 0 && isWall(it.type) && it.built }
+    fun nearestEnemyWall(u: Unt, r: Double): Bld? = if (peace) null else blds.filter { !it.dead && it.team != u.team && it.team >= 0 && isWall(it.type) && it.built }
         .minByOrNull { hyp(it.x - u.x, it.y - u.y) }?.takeIf { hyp(it.x - u.x, it.y - u.y) < r }
     private var bridgeT = 0.0
     private val bridgeOn = ArrayList<Int>()
@@ -584,6 +592,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     fun flies(e: Ent?) = e is Unt && UNIT[e.type].fly
 
     fun findEnemyAt(x: Double, y: Double, team: Int, radius: Double, unitsOnly: Boolean, air: Boolean = true): Ent? {
+        if (peace) return null
         val r = ceil(radius / TILE).toInt()
         val cx = fl(x / TILE)
         val cy = fl(y / TILE)
@@ -618,6 +627,10 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     // ============================================================ обновление
     fun update(dt: Double) {
         time += dt
+        if (truce > 0) {
+            truce -= dt
+            if (truce <= 0) { truce = 0.0; uiDirty = true; if (!auto) { host.toast("⚔ Пакт о ненападении истёк! Готовьтесь к бою"); host.sfx(S_DONE, Double.NaN, Double.NaN) } }
+        }
         if (units.any { it.dead }) units.removeAll { it.dead }
         if (blds.any { it.dead }) blds.removeAll { it.dead }
         computePop()
@@ -647,7 +660,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         val d = UNIT[u.type]
         u.cd -= dt; u.aimT -= dt; u.hitT -= dt; u.moving = false; u.working = false
         val tg = u.target
-        if (tg != null && (tg.dead || tg.kind == K_M)) {
+        if (tg != null && (tg.dead || tg.kind == K_M || (peace && tg.team != u.team))) {
             u.target = null; u.goal = null
             if (u.cmd == CMD_AMOVE && u.hasAmove) goalPt(u, u.amX, u.amY, 10.0)
             else if (u.cmd == CMD_ATTACK) u.cmd = CMD_NONE
@@ -810,6 +823,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
 
     fun damage(t: Ent, amt: Double, src: Ent?) {
         if (t.dead) return
+        if (peace && (src == null || src.team != t.team)) return
         t.hp -= if (t is Unt) amt * armorMul(t) else amt
         if (t is Unt && src != null && !src.dead && src.kind == K_U && t.target == null && t.cmd != CMD_MOVE && (!flies(src) || canHitAir(t))) {
             if (t.type != U_PEASANT || t.task == null) t.target = src
@@ -1200,7 +1214,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         if (bd.atk > 0) {
             b.cd -= dt; b.scanT -= dt
             val bt = b.target
-            if (bt != null && (bt.dead || distRectPt(bt.x, bt.y, entRect(b)) > bd.range)) b.target = null
+            if (bt != null && (bt.dead || peace || distRectPt(bt.x, bt.y, entRect(b)) > bd.range)) b.target = null
             if (b.target == null && b.scanT <= 0) { b.scanT = 0.5; b.target = findEnemyAt(b.x, b.y, b.team, bd.range + b.w * TILE / 2.0, true) }
             val tg = b.target
             if (tg != null && b.cd <= 0) {
@@ -1598,6 +1612,9 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         }
         if (sel0.isNotEmpty()) {
             val shooters = if (flies(hit)) sel0.filter { canHitAir(it) } else sel0
+            if (peace && hit != null && (hit.kind == K_U || hit.kind == K_B) && hit.team == 1) {
+                host.toast(truceText() + ". Нападать пока нельзя"); return
+            }
             if (hit != null && (hit.kind == K_U || hit.kind == K_B) && hit.team == 1 && shooters.isNotEmpty()) {
                 if (shooters.size < sel0.size) groupMove(sel0.filter { !canHitAir(it) }, hit.x, hit.y, CMD_MOVE)
                 for (u in shooters) { u.task = null; u.goal = null; u.target = hit; u.cmd = CMD_ATTACK }
