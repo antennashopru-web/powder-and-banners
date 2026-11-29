@@ -75,6 +75,8 @@ class Unt(val type: Int) : Ent(K_U) {
     var postY = 0.0
     /** сколько секунд стоит без дела */
     var idleT = 0.0
+    /** зверь: бежит от людей до этого времени */
+    var fleeT = 0.0
 }
 
 class Rally(val x: Double, val y: Double) {

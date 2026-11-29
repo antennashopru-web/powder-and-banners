@@ -52,6 +52,13 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     var units = ArrayList<Unt>()
     var blds = ArrayList<Bld>()
     val mines = ArrayList<Mine>()
+    /** дикие звери: отдельно от войск, никому не принадлежат (team = -1) */
+    var beasts = ArrayList<Unt>()
+    /** войска и звери вместе: для отрисовки и выбора на экране */
+    val drawn: List<Unt> get() = if (beasts.isEmpty()) units else units + beasts
+    private var beastT = 30.0
+    private var beastN = 0
+    private var lootT = -99.0
     var proj = ArrayList<Proj>()
     var fx = ArrayList<Fx>()
     var decals = ArrayList<Decal>()
@@ -149,6 +156,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         val P = DIFF[diff]
         res[1][FOOD] += P.bonus.toDouble(); res[1][WOOD] += P.bonus.toDouble(); res[1][GOLD] += (P.bonus shr 1).toDouble()
         genMap()
+        seedBeasts()
         ai[1] = AI(diff, P.first)
         if (auto) ai[0] = AI(1, DIFF[1].first)
         computePop()
@@ -214,7 +222,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             addMine(GOLD, Math.round(cx[k] + sx * 7).toInt() - 1, Math.round(cy[k] - sy * 1).toInt() - 1, 2500)
             addMine(STONE, Math.round(cx[k] - sx * 1).toInt() - 1, Math.round(cy[k] + sy * 7).toInt() - 1, 2500)
         }
-        val extra = if (W >= 90) 4 else 3
+        val extra = if (W >= 90) 7 else 5
         for (k in 0 until extra) {
             for (tries in 0 until 200) {
                 val x = fl(W * 0.2 + rnd() * W * 0.6)
@@ -224,7 +232,8 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
                 val y2 = H - 2 - y
                 if (areaFree(x, y, 2, 2) && areaFree(x2, y2, 2, 2)) {
                     val kind = if (k % 2 == 1) STONE else GOLD
-                    addMine(kind, x, y, 3000); addMine(kind, x2, y2, 3000); break
+                    val amt = if (k >= 4) 1500 else 3000
+                    addMine(kind, x, y, amt); addMine(kind, x2, y2, amt); break
                 }
             }
         }
@@ -286,6 +295,117 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             }
         }
     }
+
+    // ============================================================ звери и охота
+    fun spawnBeast(type: Int, x: Double, y: Double, hx: Double = x, hy: Double = y): Unt {
+        val d = UNIT[type]
+        val u = Unt(type)
+        u.id = nextId++; u.team = -1; u.x = x; u.y = y; u.hp = d.hp.toDouble(); u.maxhp = u.hp; u.r = d.r
+        u.dir = (rnd() * 8).toInt() and 7; u.face = if (u.dir in 3..5) -1 else 1; u.anim = rnd() * 6; u.scanT = rnd() * 0.5; u.idleT = rnd() * 6
+        u.postX = hx; u.postY = hy
+        if (!walkPx(x, y)) { val p = nearestWalkable(x, y); u.x = p[0]; u.y = p[1] }
+        beasts.add(u); byId[u.id] = u
+        return u
+    }
+    /** стая или стадо в случайном месте вдали от поселений; hidden — только там, где игрок сейчас не видит */
+    private fun spawnGroup(type: Int, hidden: Boolean): Boolean {
+        val halls = blds.filter { !it.dead && it.type == B_HALL }
+        for (tries in 0 until 60) {
+            val tx = 3 + (rnd() * (W - 6)).toInt()
+            val ty = 3 + (rnd() * (H - 6)).toInt()
+            val i = idx(tx, ty)
+            if (terrain[i].toInt() != T_GRASS || occ[i] != 0 || !walk(i)) continue
+            if (hidden && visible[i].toInt() != 0) continue
+            if (halls.any { hyp(it.tx + 1.5 - tx, it.ty + 1.5 - ty) < 14 }) continue
+            if (blds.any { !it.dead && hyp(it.x / TILE - tx, it.y / TILE - ty) < 7 }) continue
+            val n = when (type) { U_DEER -> 2 + (rnd() * 2).toInt(); U_WOLF -> 2 + (rnd() * 2).toInt(); U_BOAR -> 1 + (rnd() * 2).toInt(); else -> 1 }
+            val hx = (tx + 0.5) * TILE
+            val hy = (ty + 0.5) * TILE
+            for (k in 0 until n) spawnBeast(type, hx + (rnd() - 0.5) * 2.4 * TILE, hy + (rnd() - 0.5) * 2.4 * TILE, hx, hy)
+            return true
+        }
+        return false
+    }
+    fun seedBeasts() {
+        val groups = max(6, W * H / 800)
+        for (k in 0 until groups) spawnGroup(BEAST_GROUPS[k % BEAST_GROUPS.size], false)
+        beastN = beasts.size
+    }
+    fun nearestBeast(x: Double, y: Double, radius: Double): Unt? {
+        var best: Unt? = null
+        var bd = radius
+        for (v in beasts) { if (v.dead) continue; val d = hyp(v.x - x, v.y - y); if (d < bd) { bd = d; best = v } }
+        return best
+    }
+    private fun nearestMan(x: Double, y: Double, radius: Double): Unt? {
+        var best: Unt? = null
+        var bd = radius
+        for (v in units) {
+            if (v.dead || UNIT[v.type].fly) continue
+            val dx = v.x - x
+            if (dx > bd || dx < -bd) continue
+            val d = hyp(dx, v.y - y)
+            if (d < bd) { bd = d; best = v }
+        }
+        return best
+    }
+    private fun updateBeast(u: Unt, dt: Double) {
+        u.cd -= dt; u.aimT -= dt; u.hitT -= dt; u.moving = false; u.working = false
+        val home = hyp(u.x - u.postX, u.y - u.postY)
+        val tg = u.target
+        if (tg != null && u.type == U_DEER) {
+            // в оленя попали: бежать прочь от стрелка
+            u.target = null
+            val a = Math.atan2(u.y - tg.y, u.x - tg.x) + (rnd() - 0.5) * 1.0
+            val px = clamp(u.x + Math.cos(a) * 7 * TILE, 2.0 * TILE, (W - 2.0) * TILE)
+            val py = clamp(u.y + Math.sin(a) * 7 * TILE, 2.0 * TILE, (H - 2.0) * TILE)
+            if (walkPx(px, py)) goalPt(u, px, py, 8.0)
+        } else if (tg != null && (tg.dead || home > 13 * TILE || flies(tg))) { u.target = null; u.goal = null }
+        u.scanT -= dt
+        if (u.scanT <= 0) {
+            u.scanT = 0.45 + rnd() * 0.3
+            val fear = when (u.type) { U_DEER -> 4.5; U_WOLF -> 5.0; U_BEAR -> 3.5; else -> 0.0 } * TILE
+            val man = if (fear > 0) nearestMan(u.x, u.y, fear) else null
+            if (man != null) {
+                if (u.type == U_DEER) {
+                    // олень убегает от людей
+                    val a = Math.atan2(u.y - man.y, u.x - man.x) + (rnd() - 0.5) * 1.2
+                    val px = clamp(u.x + Math.cos(a) * 6 * TILE, 2.0 * TILE, (W - 2.0) * TILE)
+                    val py = clamp(u.y + Math.sin(a) * 6 * TILE, 2.0 * TILE, (H - 2.0) * TILE)
+                    if (walkPx(px, py)) { goalPt(u, px, py, 8.0); u.fleeT = time + 3.0 }
+                } else if (u.target == null && home < 9 * TILE) u.target = man
+            }
+        }
+        if (u.target != null) { doCombat(u, dt); return }
+        if (u.goal != null) { if (steer(u, dt)) u.goal = null; return }
+        u.idleT -= dt
+        if (u.idleT <= 0) {
+            u.idleT = 4 + rnd() * 9
+            // побродить возле своего места; олень, убежав далеко, там и остаётся
+            if (u.type == U_DEER && home > 8 * TILE) { u.postX = u.x; u.postY = u.y }
+            val px = u.postX + (rnd() - 0.5) * 7 * TILE
+            val py = u.postY + (rnd() - 0.5) * 7 * TILE
+            if (px > TILE && py > TILE && px < (W - 1.0) * TILE && py < (H - 1.0) * TILE && walkPx(px, py)) goalPt(u, px, py, 6.0)
+        }
+    }
+    private fun updateBeasts(dt: Double) {
+        if (beasts.any { it.dead }) beasts.removeAll { it.dead }
+        walkTeam = -1
+        for (k in beasts.indices) { val u = beasts[k]; if (!u.dead) updateBeast(u, dt) }
+        beastT -= dt
+        if (beastT <= 0) {
+            beastT = 40.0
+            // зверь понемногу возвращается в леса
+            if (beasts.size < beastN) spawnGroup(BEAST_GROUPS[(rnd() * BEAST_GROUPS.size).toInt() % BEAST_GROUPS.size], !auto)
+        }
+    }
+    /** рудник рядом с залежью ускоряет её добычу */
+    fun mineBoost(team: Int, m: Mine?): Boolean {
+        if (m == null) return false
+        for (b in blds) if (b.type == B_MINE && b.team == team && b.built && !b.dead && hyp(b.x - m.x, b.y - m.y) <= (MINE_NEAR + 2.5) * TILE) return true
+        return false
+    }
+    fun nearDeposit(tx: Int, ty: Int): Boolean = mines.any { !it.dead && hyp(it.tx + 1.0 - (tx + 1.0), it.ty + 1.0 - (ty + 1.0)) <= MINE_NEAR + 1.5 }
 
     // ============================================================ сущности
     fun spawnUnit(type: Int, team: Int, x: Double, y: Double): Unt {
@@ -367,6 +487,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
 
     fun canPlace(type: Int, tx: Int, ty: Int, team: Int): Boolean {
         val d = BLD[type]
+        if (type == B_MINE && !nearDeposit(tx, ty)) return false
         for (j in ty until ty + d.h) for (i in tx until tx + d.w) {
             if (!inB(i, j)) return false
             val k = idx(i, j)
@@ -673,6 +794,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         rebuildHash()
         for (k in units.indices) { val u = units[k]; if (!u.dead) { walkTeam = u.team; updateUnit(u, dt) } }
         separate(dt)
+        updateBeasts(dt)
         walkTeam = -1
         for (k in blds.indices) { val b = blds[k]; if (!b.dead) updateBuilding(b, dt) }
         updateProj(dt)
@@ -696,7 +818,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         val d = UNIT[u.type]
         u.cd -= dt; u.aimT -= dt; u.hitT -= dt; u.moving = false; u.working = false
         val tg = u.target
-        if (tg != null && (tg.dead || tg.kind == K_M || (peace && tg.team != u.team))) {
+        if (tg != null && (tg.dead || tg.kind == K_M || (peace && tg.team >= 0 && tg.team != u.team))) {
             u.target = null; u.goal = null
             if (u.cmd == CMD_AMOVE && u.hasAmove) goalPt(u, u.amX, u.amY, 10.0)
             else if (u.cmd == CMD_ATTACK) u.cmd = CMD_NONE
@@ -714,6 +836,13 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
                     if (e != null) {
                         if (u.cmd == CMD_NONE && !u.hasPost) { u.hasPost = true; u.postX = u.x; u.postY = u.y }
                         u.target = e; u.goal = null
+                    } else if (u.type == U_HUNTER && u.cmd == CMD_NONE && u.goal == null) {
+                        // охотник сам идёт на зверя
+                        val bz = nearestBeast(u.x, u.y, 14.0 * TILE)
+                        if (bz != null) {
+                            if (!u.hasPost) { u.hasPost = true; u.postX = u.x; u.postY = u.y }
+                            u.target = bz
+                        }
                     }
                 } else if (t.kind == K_B && u.cmd != CMD_ATTACK) {
                     val e = findEnemyAt(u.x, u.y, u.team, d.sight * TILE.toDouble(), true, canHitAir(u))
@@ -749,6 +878,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         val d = UNIT[a.type]
         if (t.kind == K_B) return if (d.vsBld > 0) d.vsBld else if (d.ranged) 0.35 else 0.6
         if (t !is Unt) return 1.0
+        if (UNIT[t.type].beast) return if (a.type == U_HUNTER) 3.0 else 1.0
         var m = 1.0
         if (d.vsCav > 0 && UNIT[t.type].cav) m = d.vsCav
         if (a.type == U_CAV && (t.type == U_MUSKET || t.type == U_CANNON || t.type == U_MORTAR || t.type == U_GREN)) m = 1.4
@@ -809,7 +939,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         if (u.type == U_SIEGE) {
             // башня не бьёт: она встала у стены и держит мостик
             return
-        } else if (u.type == U_MUSKET || u.type == U_DRAGOON) {
+        } else if (u.type == U_MUSKET || u.type == U_DRAGOON || u.type == U_HUNTER) {
             val mx = u.x + u.face * 12
             val my = u.y - 10
             flash(mx, my, 0.12)
@@ -874,7 +1004,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
 
     fun damage(t: Ent, amt: Double, src: Ent?) {
         if (t.dead) return
-        if (peace && (src == null || src.team != t.team)) return
+        if (peace && t.team >= 0 && (src == null || (src.team >= 0 && src.team != t.team))) return
         t.hp -= if (t is Unt) amt * armorMul(t) else amt
         if (t is Unt && src != null && !src.dead && src.kind == K_U && t.target == null && t.cmd != CMD_MOVE && (!flies(src) || canHitAir(t))) {
             if (t.type != U_PEASANT || t.task == null) t.target = src
@@ -890,6 +1020,12 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         t.dead = true; t.hp = 0.0
         if (src != null && src.team != t.team && src.team >= 0) stats[src.team].killed++
         if (t.team >= 0) stats[t.team].lost++
+        if (t is Unt && UNIT[t.type].beast && src != null && src.team in 0..1) {
+            val l = loot(t.type)
+            for (r in 0..3) if (l[r] > 0) { res[src.team][r] += l[r].toDouble(); stats[src.team].gathered += l[r] }
+            uiDirty = true
+            if (src.team == 0 && time - lootT > 4) { lootT = time; host.toast("🏹 Добыча (" + UNIT[t.type].name.lowercase() + "): " + costStr(l)); host.sfx(S_DONE, Double.NaN, Double.NaN) }
+        }
         if (t is Unt) {
             if (t.type == U_HERO) host.toast(if (t.team == 0) "⚑ Наш генерал пал!" else "⚑ Вражеский генерал повержен!")
             val d = Decal(D_CORPSE, t.x, t.y, 40.0)
@@ -1147,7 +1283,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             val sy = (src.ty + src.h / 2.0) * TILE
             u.dir = dirOf(sx - u.x, sy - u.y)
             u.workT += dt
-            val gt = GTIME[t.res]
+            val gt = GTIME[t.res] * (if (t.res >= STONE && mineBoost(u.team, t.mine)) 0.65 else 1.0)
             while (u.workT >= gt) {
                 u.workT -= gt; u.carry++
                 if (t.res == WOOD) {
@@ -1611,6 +1747,11 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             val d = hyp(u.x - wx, u.y - (if (UNIT[u.type].fly) 56 else 8) - wy)
             if (d < bd + u.r * 0.5) { bd = d; best = u }
         }
+        for (u in beasts) {
+            if (u.dead || !seen(u)) continue
+            val d = hyp(u.x - wx, u.y - 8 - wy)
+            if (d < bd + u.r * 0.5) { bd = d; best = u }
+        }
         // здание под пальцем важнее отряда рядом с ним: отряд берётся, только если палец прямо на нём
         if (best != null && bd < 7) return best
         for (b in blds) {
@@ -1667,7 +1808,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             if (peace && hit != null && (hit.kind == K_U || hit.kind == K_B) && hit.team == 1) {
                 host.toast(truceText() + ". Нападать пока нельзя"); return
             }
-            if (hit != null && (hit.kind == K_U || hit.kind == K_B) && hit.team == 1 && shooters.isNotEmpty()) {
+            if (hit != null && (hit.kind == K_U || hit.kind == K_B) && (hit.team == 1 || isBeast(hit)) && shooters.isNotEmpty()) {
                 if (shooters.size < sel0.size) groupMove(sel0.filter { !canHitAir(it) }, hit.x, hit.y, CMD_MOVE)
                 for (u in shooters) { u.task = null; u.goal = null; u.target = hit; u.cmd = CMD_ATTACK }
                 marker(hit.x, hit.y - 6, 0xffff4a3a.toInt()); host.sfx(S_ORDER, Double.NaN, Double.NaN); amove = false; uiDirty = true; return
@@ -1834,7 +1975,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
 
     fun confirmPlace() {
         val p = placing ?: return
-        if (!p.ok) { host.toast("Сюда нельзя: нужно свободное открытое место"); return }
+        if (!p.ok) { host.toast(if (p.type == B_MINE && !nearDeposit(p.tx, p.ty)) "Рудник ставится рядом с залежью камня или золота" else "Сюда нельзя: нужно свободное открытое место"); return }
         if (p.type == B_WALL) { confirmWall(p); return }
         if (p.area && p.line.isNotEmpty()) { confirmArea(p); return }
         val d = BLD[p.type]

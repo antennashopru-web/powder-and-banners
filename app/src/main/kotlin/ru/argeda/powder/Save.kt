@@ -77,6 +77,11 @@ object Save {
                 }
             })
         })
+        o.put("beasts", JSONArray().apply {
+            for (u in g.beasts) if (!u.dead) put(JSONObject().apply {
+                put("type", u.type); put("x", u.x); put("y", u.y); put("hp", u.hp); put("hx", u.postX); put("hy", u.postY)
+            })
+        })
         o.put("decals", JSONArray().apply {
             for (d in g.decals) if (d.k == D_STUMP || d.k == D_PIT || d.k == D_RUIN) put(JSONObject().apply {
                 put("k", d.k); put("x", d.x); put("y", d.y); put("life", d.life); put("t", d.t); put("w", d.w); put("h", d.h)
@@ -186,6 +191,13 @@ object Save {
                 if (ok) u.task = tk
             }
             if (u.task == null && u.target == null && j.has("gx")) g.goalPt(u, j.getDouble("gx"), j.getDouble("gy"))
+        }
+        val bz = o.optJSONArray("beasts")
+        if (bz == null) g.seedBeasts()
+        else for (k in 0 until bz.length()) {
+            val j = bz.getJSONObject(k)
+            val t = j.getInt("type")
+            if (t < UNIT.size && UNIT[t].beast) g.spawnBeast(t, j.getDouble("x"), j.getDouble("y"), j.getDouble("hx"), j.getDouble("hy")).hp = j.getDouble("hp")
         }
         val ds = o.optJSONArray("decals")
         if (ds != null) for (k in 0 until ds.length()) {

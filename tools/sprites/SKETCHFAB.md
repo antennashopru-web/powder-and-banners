@@ -24,6 +24,13 @@
 | pine.glb | [Pine Tree [Game-ready]](https://sketchfab.com/3d-models/pine-tree-game-ready-dc3fbd9205cf4027a4455d1f415e0478) | Wenedi | dc3fbd9205cf4027a4455d1f415e0478 |
 | leaf.glb | [Leaf Tree - PS1 Low Poly](https://sketchfab.com/3d-models/leaf-tree-ps1-low-poly-d799c08100974e1ba352fcd646cb0694) | Wersaus33 | d799c08100974e1ba352fcd646cb0694 |
 | birch.glb | [Birch Trees Pack, PS1 Low Poly](https://sketchfab.com/3d-models/birch-trees-pack-ps1-low-poly-5f9aa7c0a3cf4298a4cac9d4cea59643) | Vova Truestory (FlowOff) | 5f9aa7c0a3cf4298a4cac9d4cea59643 |
+| elk.glb | [Realistic Animated Elk 3D Model](https://sketchfab.com/3d-models/realistic-animated-elk-3d-model-787834f9caa2474d9f1814b807c072d7) | WildMesh 3D | 787834f9caa2474d9f1814b807c072d7 |
+| bear.glb | [Realistic Animated Bear 3D Model](https://sketchfab.com/3d-models/realistic-animated-bear-3d-model-bffc3c87d2d148ff8533e1cc8a11c9f1) | WildMesh 3D | bffc3c87d2d148ff8533e1cc8a11c9f1 |
+| boar.glb | [Boar](https://sketchfab.com/3d-models/boar-30e7851e9ab14d51aff4bcd7d93836bb) | anru97580 | 30e7851e9ab14d51aff4bcd7d93836bb |
+| wolf.glb | [wolf animated](https://sketchfab.com/3d-models/wolf-animated-79bd16a8c36a45c78ccd13b84b7ca99c) | Paleo Modelist | 79bd16a8c36a45c78ccd13b84b7ca99c |
+| cabin.glb | [Rustic Wooden Log Cabin - Game Asset](https://sketchfab.com/3d-models/rustic-wooden-log-cabin-game-asset-60cc73cec4744fbda8395bbb9c5193ec) | mana5677 | 60cc73cec4744fbda8395bbb9c5193ec |
+| whouse.glb | [Medieval Warehouse](https://sketchfab.com/3d-models/medieval-warehouse-570438bab7f94bbba71fb86b8a89bde6) | timowes | 570438bab7f94bbba71fb86b8a89bde6 |
+| mine.glb | [Mine entrance](https://sketchfab.com/3d-models/mine-entrance-4b5cb8b903754de4a3665b841090347b) | almarudjord | 4b5cb8b903754de4a3665b841090347b |
 
 Скачать (нужен свой API-токен Sketchfab в переменной `SKETCHFAB_TOKEN`):
 

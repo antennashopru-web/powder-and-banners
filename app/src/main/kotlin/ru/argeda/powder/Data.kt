@@ -43,6 +43,8 @@ class UDef(
     val spd: Double, val sight: Int, val cost: IntArray, val time: Double, val pop: Int, val r: Double,
     val desc: String, val vsCav: Double = 0.0, val ranged: Boolean = false, val cav: Boolean = false,
     val splash: Double = 0.0, val vsBld: Double = 0.0, val fly: Boolean = false,
+    /** дикий зверь: никому не принадлежит, за добычу дают награду */
+    val beast: Boolean = false,
 )
 
 const val U_PEASANT = 0
@@ -56,13 +58,28 @@ const val U_DRAGOON = 7
 const val U_MORTAR = 8
 const val U_HERO = 9
 const val U_SIEGE = 10
+const val U_HUNTER = 11
+const val U_DEER = 12
+const val U_BOAR = 13
+const val U_WOLF = 14
+const val U_BEAR = 15
+/** награда за зверя: еда и золото (шкуры) */
+fun loot(type: Int): IntArray = when (type) {
+    U_DEER -> cost(food = 120)
+    U_BOAR -> cost(food = 200)
+    U_WOLF -> cost(food = 40, gold = 40)
+    U_BEAR -> cost(food = 300, gold = 120)
+    else -> cost()
+}
+fun isBeast(e: Ent?) = e is Unt && UNIT[e.type].beast
+val BEAST_GROUPS = intArrayOf(U_DEER, U_BOAR, U_DEER, U_WOLF, U_DEER, U_BEAR, U_BOAR, U_WOLF)
 /** радиус, в котором герой воодушевляет своих */
 const val HERO_AURA = 5.0 * 32
 /** стреляет из ружья или орудия: кадр выстрела по перезарядке */
 /** высота дуги снаряда (доля дальности) и его размер: мортира бьёт навесом, граната мелкая */
 fun projArc(src: Ent?) = when ((src as? Unt)?.type) { U_MORTAR -> 0.6; U_GREN -> 0.35; else -> 0.18 }
 fun projSize(src: Ent?) = if ((src as? Unt)?.type == U_GREN) 2f else 3f
-fun isGun(type: Int) = type == U_MUSKET || type == U_CANNON || type == U_DRAGOON || type == U_MORTAR
+fun isGun(type: Int) = type == U_HUNTER || type == U_MUSKET || type == U_CANNON || type == U_DRAGOON || type == U_MORTAR
 
 val UNIT = arrayOf(
     UDef("peasant", "Крестьянин", 45, 3.0, 14.0, 1.2, 54.0, 6, cost(food = 50), 8.0, 1, 6.0, "Добывает ресурсы и строит"),
@@ -82,9 +99,15 @@ val UNIT = arrayOf(
         "Герой, один на армию. Сильный боец, свои рядом бьют сильнее и держатся крепче"),
     UDef("siege", "Осадная башня", 520, 0.0, 14.0, 1.0, 22.0, 7, cost(wood = 260, stone = 40, gold = 40), 26.0, 2, 12.0,
         "Подкатите к вражеской стене: с башни перекинут мостик, и ваши войска пройдут поверх стены"),
+    UDef("hunter", "Охотник", 80, 15.0, 170.0, 3.0, 52.0, 9, cost(food = 50, wood = 30), 10.0, 1, 6.0,
+        "Сам выслеживает зверя и приносит добычу: еду и шкуры. В бою слабее мушкетёра", ranged = true),
+    UDef("deer", "Олень", 60, 0.0, 14.0, 1.5, 74.0, 6, cost(), 1.0, 0, 8.0, "Пугливый зверь. Добыча: 120 еды", beast = true),
+    UDef("boar", "Кабан", 150, 10.0, 16.0, 1.4, 60.0, 5, cost(), 1.0, 0, 7.0, "Сам не нападает, но даёт сдачи. Добыча: 200 еды", beast = true),
+    UDef("wolf", "Волк", 90, 9.0, 16.0, 1.0, 78.0, 6, cost(), 1.0, 0, 7.0, "Нападает на тех, кто подошёл близко. Добыча: 40 еды и 40 золота за шкуру", beast = true),
+    UDef("bear", "Медведь", 450, 26.0, 18.0, 1.6, 54.0, 5, cost(), 1.0, 0, 10.0, "Очень опасен вблизи. Добыча: 300 еды и 120 золота за шкуру", beast = true),
 )
 // pike 0, musket 1, cav 2, cannon 3, peasant 4
-val FORM_ORDER = intArrayOf(4, 0, 1, 2, 3, 5, 1, 2, 3, 1, 5)
+val FORM_ORDER = intArrayOf(4, 0, 1, 2, 3, 5, 1, 2, 3, 1, 5, 1, 4, 4, 4, 4)
 
 class BDef(
     val key: String, val name: String, val w: Int, val h: Int, val hp: Int, val cost: IntArray, val time: Double,
@@ -106,6 +129,11 @@ const val B_WALL = 9
 const val B_GATE = 10
 const val B_ARSENAL = 11
 const val B_ACADEMY = 12
+const val B_HUNT = 13
+const val B_DEPOT = 14
+const val B_MINE = 15
+/** на сколько клеток от залежи можно ставить рудник и на сколько он ускоряет добычу */
+const val MINE_NEAR = 5
 fun isWall(type: Int) = type == B_WALL || type == B_GATE
 
 val BLD = arrayOf(
@@ -122,6 +150,9 @@ val BLD = arrayOf(
     BDef("gate", "Ворота", 1, 1, 1100, cost(wood = 20, stone = 20), 12.0, 3, "Свои проходят, чужие нет. Можно поставить прямо на стену"),
     BDef("arsenal", "Арсенал", 3, 3, 1200, cost(wood = 175, stone = 75), 40.0, 6, "Улучшения: клинки, кирасы, порох", research = intArrayOf(0, 1, 2)),
     BDef("academy", "Академия", 3, 3, 1300, cost(wood = 150, stone = 150, gold = 50), 45.0, 6, "Улучшения: пушки, каменщики, строевая выучка", research = intArrayOf(3, 4, 5)),
+    BDef("hunt", "Охотничий дом", 2, 2, 600, cost(wood = 100), 20.0, 6, "Охотники: сами бьют зверя и приносят еду и шкуры", trains = intArrayOf(U_HUNTER)),
+    BDef("depot", "Склад", 2, 2, 700, cost(wood = 60), 14.0, 4, "Сюда сдают добычу. Ставьте у леса и залежей, чтобы крестьянам было ближе носить", drop = true),
+    BDef("mine", "Рудник", 2, 2, 800, cost(wood = 120, stone = 30), 25.0, 4, "Ставится у залежи камня или золота: добыча из неё идёт в полтора раза быстрее, сюда же сдают добытое", drop = true),
 )
 
 /** улучшение: цена и время растут со ступенью (ступень 2 стоит вдвое дороже) */
@@ -144,7 +175,7 @@ val TECH = arrayOf(
 )
 /** в очереди здания: обучение отряда (номер < Q_TECH) или улучшение (Q_TECH + номер улучшения) */
 const val Q_TECH = 100
-val BUILD_LIST = intArrayOf(B_HOUSE, B_FARM, B_STORE, B_BARRACKS, B_STABLE, B_FOUNDRY, B_LAIR, B_ARSENAL, B_ACADEMY, B_TOWER, B_WALL, B_GATE, B_HALL)
+val BUILD_LIST = intArrayOf(B_HOUSE, B_FARM, B_DEPOT, B_HUNT, B_MINE, B_STORE, B_BARRACKS, B_STABLE, B_FOUNDRY, B_LAIR, B_ARSENAL, B_ACADEMY, B_TOWER, B_WALL, B_GATE, B_HALL)
 
 class Diff(val mult: Double, val peas: Int, val wave: Int, val grow: Int, val interval: Double, val first: Double, val pace: Double, val cannons: Int, val bonus: Int, val dragons: Int, val walls: Int)
 

@@ -284,6 +284,24 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
                     g.startPlacing(B_HOUSE); g.toggleArea()
                     g.setWallLine(h.x + 4 * TILE, h.y - 5 * TILE, h.x + 15 * TILE, h.y + 5 * TILE)
                 }
+                if (it.getBooleanExtra("hunt", false)) {
+                    // для проверки: охотничий дом, склад, рудник, охотники и звери рядом с ратушей
+                    val h = g.blds.first { b -> b.team == 0 && b.type == B_HALL }
+                    var n = 0
+                    for (dx in intArrayOf(5, 8, 11)) {
+                        val t = intArrayOf(B_HUNT, B_DEPOT, B_MINE)[n]
+                        val tx = h.tx + dx; val ty = h.ty - 4
+                        if (t == B_MINE || g.canPlace(t, tx, ty, 0)) { if (g.canPlace(B_HOUSE, tx, ty, 0)) g.placeBuilding(t, 0, tx, ty, true) }
+                        n++
+                    }
+                    for (k in 0 until 3) g.spawnUnit(U_HUNTER, 0, h.x + 5 * TILE + k * 14, h.y + 1.5 * TILE)
+                    g.spawnBeast(U_DEER, h.x + 9 * TILE, h.y + 2 * TILE); g.spawnBeast(U_DEER, h.x + 10 * TILE, h.y + 3 * TILE)
+                    g.spawnBeast(U_BOAR, h.x + 8 * TILE, h.y + 4.5 * TILE); g.spawnBeast(U_WOLF, h.x + 12 * TILE, h.y + 1 * TILE)
+                    g.spawnBeast(U_BEAR, h.x + 12 * TILE, h.y + 4 * TILE)
+                    g.computePop(); g.updateFog()
+                    if (it.hasExtra("zoom")) g.camZ = it.getFloatExtra("zoom", 1f).toDouble().coerceIn(0.45, 2.0)
+                    g.centerCam(h.x + 7 * TILE, h.y)
+                }
                 if (it.getBooleanExtra("dragons", false)) {
                     // для проверки: свои драконы у ратуши и вражеский дракон рядом
                     val h = g.blds.first { b -> b.team == 0 && b.type == B_HALL }
@@ -563,6 +581,8 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             "<b>Осадная башня:</b> строится в Литейной. Отправьте её к вражеской стене: когда башня встанет вплотную, с неё перекинут мостик, и ваши войска пройдут поверх стены, не ломая её. Башню берегите от пушек.",
             "<b>Стены и ворота:</b> выберите «Стена» и проведите пальцем по земле: стена тянется по прямой, по 10 камня за кусок. Ворота пропускают только своих, их можно поставить прямо на стену. Враг стену не обходит, а проламывает, пушки делают это быстрее всех.",
             "<b>Стройка участком:</b> выберите здание, нажмите «Участком» и проведите пальцем по земле. Здания встанут рядами на размеченном месте, сколько хватит ресурсов. Так можно заложить сразу много домов.",
+            "<b>Охота:</b> в лесах и на лугах живут олени, кабаны, волки и медведи. Постройте Охотничий дом и наймите охотников: они сами выслеживают зверя. За оленя и кабана дают еду, за волка и медведя ещё и золото за шкуру. Волки и медведи нападают на тех, кто подошёл близко. На зверя можно послать и любые свои войска: выберите их и нажмите на зверя.",
+            "<b>Склад и рудник:</b> Склад принимает добычу, поставьте его у леса или залежи, чтобы крестьянам было ближе носить. Рудник ставится рядом с залежью камня или золота: добыча из неё идёт в полтора раза быстрее. Залежей на карте стало больше.",
             "<b>Войска сами:</b> свободные отряды идут на помощь, когда рядом нападают на своих, и возвращаются на место после боя. Крестьяне без дела сами находят работу.",
             "<b>Пакт о ненападении:</b> перед битвой выберите в меню срок пакта. Пока идёт таймер вверху экрана, ни вы, ни противник не можете нападать: стройте город и армию. Когда срок выйдет, начнётся война.",
             "<b>Драконы:</b> стройте логово дракона. Драконы летают над лесом и водой и жгут огнём всё вокруг цели. Пикинёры, рейтары и пушки до них не достают: сбивают их мушкетёры, башни и ратуша.",
@@ -573,7 +593,9 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             "конь — «Horse», MAXDESIGN-3D; ратуша — «Rauma Town Hall», Karumaki; дом — «Half-timbered House», Kovonic; склад — «Old European House», Valkirin1; казарма — «Viking town Hall», Bucks (Its_Bucks); " +
             "конюшня — «Old Wooden Barn (House 4)», Blenderust (narighillya); литейная — «Old Smithy», lucasprs51450; арсенал — «Medieval house, Generic Textures», by__Rx; академия — «Low Poly Medieval Gothic Church», AlexFerrart3D; " +
             "башня — «Medieval Tower», Den (dfomenco); " +
-            "мельница — «Windmill», KaramellGlass (BlueHour); скалы — «Rock Boulder 2», Aparicio Silva 3D; ели — «Pine Tree [Game-ready]», Wenedi; лиственные деревья — «Leaf Tree - PS1 Low Poly», Wersaus33; " +
+            "мельница — «Windmill», KaramellGlass (BlueHour); охотничий дом — «Rustic Wooden Log Cabin - Game Asset», mana5677; склад — «Medieval Warehouse», timowes; рудник — «Mine entrance», almarudjord; " +
+            "олень — «Realistic Animated Elk 3D Model», WildMesh 3D; медведь — «Realistic Animated Bear 3D Model», WildMesh 3D; кабан — «Boar», anru97580; волк — «wolf animated», Paleo Modelist; " +
+            "скалы — «Rock Boulder 2», Aparicio Silva 3D; ели — «Pine Tree [Game-ready]», Wenedi; лиственные деревья — «Leaf Tree - PS1 Low Poly», Wersaus33; " +
             "берёзы — «Birch Trees Pack, PS1 Low Poly», Vova Truestory (FlowOff). Модели уменьшены и подогнаны под игру, добавлены цвета команд.<br><b>Текстуры</b> каменной кладки, булыжника, поля, скал, досок и соломы нарисованы нейросетью."), 12f).apply {
             alpha = 0.75f; setLineSpacing(0f, 1.25f); setPadding(0, dp(6), 0, 0)
         })
@@ -886,7 +908,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
                 else if (t != null && t.type == TASK_REPAIR) "Чинит: " + BLD[t.b!!.type].name.lowercase()
                 else if (t != null) "Добывает: " + RNAME[t.res].lowercase() + (if (e.carry > 0) " (${e.carry})" else "")
                 else if (e.target != null) "В бою" else if (e.goal != null) "В пути" else "Ожидает"
-                setInfo(spr!!.unitIcons[e.type], d.name + if (e.team != 0) " (враг)" else "", e.hp / e.maxhp, "${ceil(e.hp).toInt()}/${e.maxhp.toInt()} · атака ${d.atk.toInt()}", -1.0, if (e.team != 0) d.desc else if (e.type == U_HERO && st == "Ожидает") "Свои рядом бьют сильнее" else st)
+                setInfo(spr!!.unitIcons[e.type], d.name + if (e.team > 0) " (враг)" else "", e.hp / e.maxhp, "${ceil(e.hp).toInt()}/${e.maxhp.toInt()} · атака ${d.atk.toInt()}", -1.0, if (e.team != 0) d.desc else if (e.type == U_HERO && st == "Ожидает") "Свои рядом бьют сильнее" else st)
             } else if (e is Bld) {
                 val d = BLD[e.type]
                 val nm = d.name + if (e.team != 0) " (враг)" else ""

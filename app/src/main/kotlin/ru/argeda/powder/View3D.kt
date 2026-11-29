@@ -388,7 +388,7 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
             } else buckets[(Models3D.M_BLD + b.type) * 2 + team].add(b.x.toFloat(), b.y.toFloat(), 0f, 1f, 0f, 0f, 0f, KY, 0f, 1f, hy)
         }
         // отряды
-        for (u in G.units) {
+        for (u in G.drawn) {
             if (!vis(u.x, u.y, 40.0) || !G.seen(u)) continue
             if (sel.contains(u)) {
                 val col = if (u.team == 0) 0xff7cff6a.toInt() else 0xffff6a5a.toInt()
@@ -515,7 +515,7 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
     fun pick(G: Game, sx: Float, sy: Float, wx: Double, wy: Double): Ent? {
         var best: Ent? = null
         var bd = 22f
-        for (u in G.units) {
+        for (u in G.drawn) {
             if (u.dead || !G.seen(u)) continue
             if (!cam.project(u.x, unitHeight(u) * 0.5, u.y, pr)) continue
             val d = hyp((pr[0] - sx).toDouble(), (pr[1] - sy).toDouble()).toFloat() / max(0.6f, min(1.6f, pr[2]))
@@ -747,7 +747,7 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
                 }
             }
             // полоски здоровья
-            for (e in G.units) {
+            for (e in G.drawn) {
                 if (!G.seen(e)) continue
                 val isSel = sel.contains(e)
                 if (!isSel && e.hp >= e.maxhp) continue

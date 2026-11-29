@@ -361,7 +361,7 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
         fun inView(x: Double, y: Double, m: Double) = x > v[0] - m && x < v[2] + m && y > v[1] - m && y < v[3] + m + 40
         for (m in G.mines) if (!m.dead && inView(m.x, m.y, 80.0) && G.explored[G.idx(m.tx, m.ty)].toInt() != 0) drawList.add(m)
         for (b in G.blds) if (inView(b.x, b.y, 120.0) && G.seen(b)) drawList.add(b)
-        for (u in G.units) if (inView(u.x, u.y, 40.0) && G.seen(u)) drawList.add(u)
+        for (u in G.drawn) if (inView(u.x, u.y, 40.0) && G.seen(u)) drawList.add(u)
         drawList.sortWith(depthCmp)
         val sel = G.sel
         for (e in drawList) {
