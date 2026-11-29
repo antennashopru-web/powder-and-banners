@@ -84,12 +84,48 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     var winner = -1
     /** номер миссии кампании или -1 для обычной битвы */
     var mission = -1
+    /** крестьяне не ищут работу сами (первая миссия кампании учит раздавать приказы) */
+    var peasHold = false
     /** пакт о ненападении: сколько секунд ещё нельзя атаковать */
     var truce = 0.0
     val peace get() = truce > 0
     fun startTruce(sec: Double) {
         truce = sec
         for (a in ai) if (a != null && a.nextAttack < sec + 20) a.nextAttack = sec + 20
+    }
+    /** стартовый капитал: умножить запасы обеих сторон */
+    fun startCapital(k: Int) {
+        if (k <= 0) return
+        val v = if (k == 1) 3000.0 else 30000.0
+        for (t in 0..1) for (r in 0..3) res[t][r] = max(res[t][r], v)
+        uiDirty = true
+    }
+    private val helpT = DoubleArray(2) { -99.0 }
+    /** зов на помощь: свободные войска рядом идут на обидчика */
+    private fun callHelp(t: Ent, src: Unt) {
+        val team = t.team
+        if (team !in 0..1 || time - helpT[team] < 0.5) return
+        helpT[team] = time
+        val r = 11.0 * TILE
+        for (u in units) {
+            if (u.team != team || u.dead || u.type == U_PEASANT || u.type == U_SIEGE || u.target != null || u.cmd != CMD_NONE || u.task != null) continue
+            if (abs(u.x - t.x) > r || abs(u.y - t.y) > r) continue
+            if (flies(src) && !canHitAir(u)) continue
+            if (!u.hasPost) { u.hasPost = true; u.postX = u.x; u.postY = u.y }
+            u.target = src; u.goal = null
+        }
+    }
+    /** крестьянин без дела сам находит работу */
+    private fun findWork(u: Unt) {
+        val nb = blds.filter { !it.dead && !it.built && it.team == u.team && hyp(it.x - u.x, it.y - u.y) < 14 * TILE }.minByOrNull { hyp(it.x - u.x, it.y - u.y) }
+        if (nb != null) { orderBuild(u, nb); return }
+        val f = blds.filter { !it.dead && it.built && it.team == u.team && it.type == B_FARM && farmWorkers(it, u) < 6 && hyp(it.x - u.x, it.y - u.y) < 14 * TILE }.minByOrNull { hyp(it.x - u.x, it.y - u.y) }
+        if (f != null) { orderGather(u, FOOD, farm = f); return }
+        val i = nearestTree(u.x, u.y, 12)
+        val m = nearestMine(u.x, u.y, GOLD, 12) ?: nearestMine(u.x, u.y, STONE, 12)
+        // чего меньше в запасе, то и добывать
+        if (m != null && (i < 0 || res[u.team][m.res] < res[u.team][WOOD])) orderGather(u, m.res, mine = m)
+        else if (i >= 0) orderGather(u, WOOD, tile = i)
     }
     fun truceText(): String { val s = ceil(truce).toInt(); return "🕊 Пакт о ненападении: " + (s / 60) + ":" + (s % 60).toString().padStart(2, '0') }
     var fogT = 0.0
@@ -675,7 +711,10 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
                 val t = u.target
                 if (t == null) {
                     val e = findEnemyAt(u.x, u.y, u.team, d.sight * TILE.toDouble(), false, canHitAir(u))
-                    if (e != null) { u.target = e; u.goal = null }
+                    if (e != null) {
+                        if (u.cmd == CMD_NONE && !u.hasPost) { u.hasPost = true; u.postX = u.x; u.postY = u.y }
+                        u.target = e; u.goal = null
+                    }
                 } else if (t.kind == K_B && u.cmd != CMD_ATTACK) {
                     val e = findEnemyAt(u.x, u.y, u.team, d.sight * TILE.toDouble(), true, canHitAir(u))
                     if (e != null) { u.target = e; u.goal = null }
@@ -683,6 +722,18 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             }
         }
         if (d.fly && !u.moving) u.anim += dt
+        if (u.cmd != CMD_NONE || u.task != null) u.hasPost = false
+        if (u.target == null && u.task == null && u.goal == null && u.cmd == CMD_NONE) {
+            if (u.hasPost) {
+                // враг ушёл или убит: назад на пост
+                u.idleT += 1.0
+                if (u.idleT <= 3 && hyp(u.x - u.postX, u.y - u.postY) > 2.5 * TILE) goalPt(u, u.postX, u.postY, 12.0)
+                else { u.hasPost = false; u.idleT = 0.0 }
+            } else if (u.type == U_PEASANT && ai[u.team] == null && !peasHold) {
+                u.idleT += dt
+                if (u.idleT > 8) { u.idleT = 0.0; findWork(u) }
+            }
+        } else if (!u.hasPost) u.idleT = 0.0
         if (u.target != null) doCombat(u, dt)
         else if (u.task != null) peasantTask(u, dt)
         else if (u.goal != null && steer(u, dt) && (u.cmd == CMD_MOVE || u.cmd == CMD_AMOVE)) u.cmd = CMD_NONE
@@ -828,6 +879,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         if (t is Unt && src != null && !src.dead && src.kind == K_U && t.target == null && t.cmd != CMD_MOVE && (!flies(src) || canHitAir(t))) {
             if (t.type != U_PEASANT || t.task == null) t.target = src
         }
+        if (src is Unt && !src.dead && src.team != t.team) callHelp(t, src)
         if (t.team == 0 && time - lastAlert > 15) {
             lastAlert = time; host.toast("⚔ Нас атакуют!"); ping = Ping(t.x, t.y)
         }
@@ -1674,8 +1726,53 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         if (sel.isNotEmpty()) host.sfx(S_CLICK, Double.NaN, Double.NaN)
     }
 
+    /** палец тянет постройку: стена или участок */
+    fun dragPlaces(): Boolean { val p = placing ?: return false; return p.type == B_WALL || p.area }
+
+    /** участок: здания рядами через клетку в размеченном прямоугольнике, не больше 30 */
+    private fun setArea(p: Placing, sx: Double, sy: Double, ex: Double, ey: Double) {
+        val d = BLD[p.type]
+        val ax = fl(min(sx, ex) / TILE); val ay = fl(min(sy, ey) / TILE)
+        val bx = fl(max(sx, ex) / TILE); val by = fl(max(sy, ey) / TILE)
+        val nx = max(1, (bx - ax + 2) / (d.w + 1)); val ny = max(1, (by - ay + 2) / (d.h + 1))
+        val l = ArrayList<Int>()
+        for (j in 0 until ny) for (i in 0 until nx) {
+            val tx = ax + i * (d.w + 1); val ty = ay + j * (d.h + 1)
+            if (l.size < 30 && inB(tx, ty)) l.add(idx(tx, ty))
+        }
+        p.tx = ax; p.ty = ay
+        p.line = l.toIntArray()
+        p.oks = BooleanArray(l.size) { canPlace(p.type, l[it] % W, l[it] / W, 0) }
+        p.ok = p.oks.any { it }
+    }
+
+    private fun confirmArea(p: Placing) {
+        val d = BLD[p.type]
+        val want = p.oks.count { it }
+        val built = ArrayList<Bld>()
+        for (k in p.line.indices) {
+            if (!p.oks[k] || !canAfford(0, d.cost)) continue
+            val i = p.line[k]
+            if (!canPlace(p.type, i % W, i / W, 0)) continue
+            pay(0, d.cost)
+            built.add(placeBuilding(p.type, 0, i % W, i / W, false))
+        }
+        if (built.isEmpty()) { host.toast("Не хватает: " + missing(d.cost)); return }
+        host.toast(if (built.size < want) "Ресурсов хватило на ${built.size} из $want" else "Заложено построек: ${built.size}")
+        val peas = ownSelUnits().filter { it.type == U_PEASANT }
+        for ((k, u) in peas.withIndex()) orderBuild(u, built[k * built.size / peas.size])
+        placing = null; uiDirty = true; host.sfx(S_ORDER, Double.NaN, Double.NaN)
+    }
+
+    fun toggleArea() {
+        val p = placing ?: return
+        p.area = !p.area; p.line = IntArray(0); p.oks = BooleanArray(0); uiDirty = true
+        if (p.area) host.toast("Проведите пальцем по земле: разметьте участок под застройку")
+    }
+
     fun setGhost(wx: Double, wy: Double) {
         val p = placing ?: return
+        if (p.area) { setArea(p, wx, wy, wx, wy); return }
         if (p.type == B_WALL) { setWallLine(wx, wy, wx, wy); return }
         val d = BLD[p.type]
         p.tx = fl(wx / TILE - d.w / 2.0 + 0.5); p.ty = fl(wy / TILE - d.h / 2.0 + 0.5)
@@ -1685,6 +1782,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     /** стена от точки до точки: прямая по горизонтали или вертикали, не длиннее 40 клеток */
     fun setWallLine(sx: Double, sy: Double, ex: Double, ey: Double) {
         val p = placing ?: return
+        if (p.type != B_WALL) { setArea(p, sx, sy, ex, ey); return }
         val ax = clampI(fl(sx / TILE), 0, W - 1)
         val ay = clampI(fl(sy / TILE), 0, H - 1)
         var bx = clampI(fl(ex / TILE), 0, W - 1)
@@ -1738,6 +1836,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         val p = placing ?: return
         if (!p.ok) { host.toast("Сюда нельзя: нужно свободное открытое место"); return }
         if (p.type == B_WALL) { confirmWall(p); return }
+        if (p.area && p.line.isNotEmpty()) { confirmArea(p); return }
         val d = BLD[p.type]
         if (!canAfford(0, d.cost)) { host.toast("Не хватает: " + missing(d.cost)); return }
         pay(0, d.cost)

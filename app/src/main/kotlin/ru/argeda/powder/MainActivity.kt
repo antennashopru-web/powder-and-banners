@@ -72,6 +72,8 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     private var optSize = 80
     /** пакт о ненападении в начале битвы, минут */
     private var optTruce = 10
+    /** стартовый капитал: 0 обычный, 1 большой, 2 огромный */
+    private var optCap = 0
     private var soundOn = true
 
     // экраны
@@ -93,6 +95,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     private lateinit var place: View
     private lateinit var toastTv: TextView
     private lateinit var objTv: TextView
+    private lateinit var areaBtn: TextView
     private lateinit var endNext: TextView
     private var qBar: View? = null
     private var uiSig = ""
@@ -268,12 +271,19 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             optDiff = it.getIntExtra("start", 1).coerceIn(0, 2)
             optSize = it.getIntExtra("size", 80)
             optTruce = it.getIntExtra("truce", 0)
+            optCap = it.getIntExtra("capital", 0)
             if (it.getBooleanExtra("gfx2d", false)) set3d(false, save = false)
             v3?.cam?.yaw = it.getFloatExtra("yaw", 0f).toDouble()
             startGame()
             G?.let { g ->
                 g.speed = it.getIntExtra("speed", 1).coerceIn(1, 3)
                 if (it.getBooleanExtra("autopilot", false)) { g.autopilot(); autoCam = true }
+                if (it.getBooleanExtra("area", false)) {
+                    // для проверки: участок под дома рядом с ратушей
+                    val h = g.blds.first { b -> b.team == 0 && b.type == B_HALL }
+                    g.startPlacing(B_HOUSE); g.toggleArea()
+                    g.setWallLine(h.x + 4 * TILE, h.y - 5 * TILE, h.x + 15 * TILE, h.y + 5 * TILE)
+                }
                 if (it.getBooleanExtra("dragons", false)) {
                     // для проверки: свои драконы у ратуши и вражеский дракон рядом
                     val h = g.blds.first { b -> b.team == 0 && b.type == B_HALL }
@@ -512,6 +522,10 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         c.addView(row("Карта", seg(arrayOf("Малая", "Средняя", "Большая"), 1) { optSize = intArrayOf(64, 80, 100)[it] }))
         val truces = intArrayOf(0, 5, 10, 15)
         optTruce = prefs.getInt("truce", 10)
+        optCap = prefs.getInt("capital", 0).coerceIn(0, 2)
+        c.addView(row("Стартовый капитал", seg(arrayOf("Обычный", "Большой", "Огромный"), optCap) {
+            optCap = it; prefs.edit().putInt("capital", optCap).apply()
+        }))
         c.addView(row("Пакт о ненападении", seg(arrayOf("Нет", "5 мин", "10 мин", "15 мин"), truces.indexOf(optTruce).coerceAtLeast(0)) {
             optTruce = truces[it]; prefs.edit().putInt("truce", optTruce).apply()
         }))
@@ -548,6 +562,8 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             "<b>Герой Генерал:</b> нанимается в Ратуше, один на армию. Сильный боец, со временем сам залечивает раны. Свои войска рядом с ним бьют на четверть сильнее и получают меньше урона. Вокруг него видно золотое кольцо.",
             "<b>Осадная башня:</b> строится в Литейной. Отправьте её к вражеской стене: когда башня встанет вплотную, с неё перекинут мостик, и ваши войска пройдут поверх стены, не ломая её. Башню берегите от пушек.",
             "<b>Стены и ворота:</b> выберите «Стена» и проведите пальцем по земле: стена тянется по прямой, по 10 камня за кусок. Ворота пропускают только своих, их можно поставить прямо на стену. Враг стену не обходит, а проламывает, пушки делают это быстрее всех.",
+            "<b>Стройка участком:</b> выберите здание, нажмите «Участком» и проведите пальцем по земле. Здания встанут рядами на размеченном месте, сколько хватит ресурсов. Так можно заложить сразу много домов.",
+            "<b>Войска сами:</b> свободные отряды идут на помощь, когда рядом нападают на своих, и возвращаются на место после боя. Крестьяне без дела сами находят работу.",
             "<b>Пакт о ненападении:</b> перед битвой выберите в меню срок пакта. Пока идёт таймер вверху экрана, ни вы, ни противник не можете нападать: стройте город и армию. Когда срок выйдет, начнётся война.",
             "<b>Драконы:</b> стройте логово дракона. Драконы летают над лесом и водой и жгут огнём всё вокруг цели. Пикинёры, рейтары и пушки до них не достают: сбивают их мушкетёры, башни и ратуша.",
         )
@@ -733,6 +749,8 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         pl.orientation = LinearLayout.HORIZONTAL
         val pbg = { woodBtn(8f) }
         pl.addView(btn("✓ Строить здесь", 15f, pbg(), 10, 16) { G?.confirmPlace() })
+        areaBtn = btn("▦ Участком", 15f, pbg(), 10, 16) { G?.toggleArea() }
+        pl.addView(areaBtn, LinearLayout.LayoutParams(WC, WC).apply { marginStart = dp(10) })
         pl.addView(btn("✕ Отмена", 15f, pbg(), 10, 16) { G?.let { it.placing = null; it.uiDirty = true } },
             LinearLayout.LayoutParams(WC, WC).apply { marginStart = dp(10) })
         place = pl
@@ -755,6 +773,11 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         if (boxOn != g.boxMode) { boxOn = g.boxMode; boxBtn.background = woodBtn(8f, g.boxMode) }
         boxBtn.setTextColor(if (g.boxMode) 0xff1d140b.toInt() else CREAM)
         place.visibility = if (g.placing != null) View.VISIBLE else View.GONE
+        g.placing?.let { p ->
+            areaBtn.visibility = if (p.type == B_WALL || p.type == B_GATE) View.GONE else View.VISIBLE
+            areaBtn.text = if (p.area) "▦ Участком: вкл" else "▦ Участком"
+            areaBtn.alpha = if (p.area) 1f else 0.8f
+        }
         speedBtn.text = "×" + g.speed
     }
 
@@ -1126,6 +1149,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         val v = gv ?: return
         val g = Game(optSize, optDiff, false, this, v.vwDp, v.vhDp)
         g.startTruce(optTruce * 60.0)
+        g.startCapital(optCap)
         launch(g)
         hud.postDelayed({ if (G === g) toast(if (optTruce > 0) "Пакт о ненападении на $optTruce мин: стройтесь спокойно, никто не нападёт" else "Выделите крестьян и постройте ферму и дома") }, 800)
     }

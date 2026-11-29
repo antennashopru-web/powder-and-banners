@@ -476,6 +476,19 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
                 return@let
             }
             val d = BLD[p.type]
+            if (p.area && p.line.isNotEmpty()) {
+                pb.alpha = (0.6 * 255).toInt()
+                for (k in p.line.indices) {
+                    val i = p.line[k]
+                    val x0 = (i % G.W) * TILE.toFloat()
+                    val y0 = (i / G.W) * TILE.toFloat()
+                    pf.color = if (p.oks[k]) rgba(80, 255, 80, .22) else rgba(255, 60, 40, .3)
+                    c.drawRect(x0, y0, x0 + d.w * TILE, y0 + d.h * TILE, pf)
+                    if (p.oks[k]) spr.drawBuilding(c, p.type, 0, x0, y0, 1f, pb, pf, ps)
+                }
+                pb.alpha = 255
+                return@let
+            }
             pb.alpha = (0.6 * 255).toInt()
             spr.drawBuilding(c, p.type, 0, p.tx * TILE.toFloat(), p.ty * TILE.toFloat(), 1f, pb, pf, ps)
             pb.alpha = 255
@@ -711,7 +724,7 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
                 val g = Gest(if (G.boxMode && G.placing == null) M_BOX else M_PEND, x, y)
                 gest = g
                 // стена: палец тянет её от точки касания
-                if (G.placing?.type == B_WALL) { g.mode = M_WALL; g.wx = toWorldX(G, x); g.wy = toWorldY(G, y); G.setWallLine(g.wx, g.wy, g.wx, g.wy) }
+                if (G.dragPlaces()) { g.mode = M_WALL; g.wx = toWorldX(G, x); g.wy = toWorldY(G, y); G.setWallLine(g.wx, g.wy, g.wx, g.wy) }
                 if (g.mode == M_PEND && G.placing == null) postDelayed(longPress, 400)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {

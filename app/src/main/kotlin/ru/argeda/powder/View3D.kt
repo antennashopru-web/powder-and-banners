@@ -441,6 +441,17 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
                 return@let
             }
             val d = BLD[p.type]
+            if (p.area && p.line.isNotEmpty()) {
+                ghostModel = Models3D.M_BLD + p.type
+                for (k in p.line.indices) {
+                    val i = p.line[k]
+                    val cx = (i % G.W + d.w / 2.0) * TILE
+                    val cy = (i / G.W + d.h / 2.0) * TILE
+                    decal(cx, cy, d.w * TILE / 2.0, d.h * TILE / 2.0, if (p.oks[k]) 0xff50ff50.toInt() else 0xffff3c28.toInt(), 0.6, 2)
+                    if (p.oks[k]) ghost.add(cx.toFloat(), cy.toFloat(), 0f, 1f, 0f, 0f, 0f, KY, 1f, 0.6f, bldY(cx, cy, d.w, d.h))
+                }
+                return@let
+            }
             val x0 = p.tx * TILE.toDouble()
             val y0 = p.ty * TILE.toDouble()
             decal(x0 + d.w * TILE / 2.0, y0 + d.h * TILE / 2.0, d.w * TILE / 2.0, d.h * TILE / 2.0, if (p.ok) 0xff50ff50.toInt() else 0xffff3c28.toInt(), 0.6, 2)
@@ -582,7 +593,7 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
                 val g = Gest(if (G.boxMode && G.placing == null) M_BOX else M_PEND, e.x / d, e.y / d)
                 gest = g
                 // стена: палец тянет её от точки касания
-                if (G.placing?.type == B_WALL) groundAt(G, g.sx, g.sy)?.let { w -> g.mode = M_WALL; g.wx = w[0]; g.wy = w[1]; G.setWallLine(w[0], w[1], w[0], w[1]) }
+                if (G.dragPlaces()) groundAt(G, g.sx, g.sy)?.let { w -> g.mode = M_WALL; g.wx = w[0]; g.wy = w[1]; G.setWallLine(w[0], w[1], w[0], w[1]) }
                 if (g.mode == M_PEND && G.placing == null) postDelayed(longPress, 400)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {

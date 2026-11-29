@@ -69,6 +69,12 @@ class Unt(val type: Int) : Ent(K_U) {
     var amY = 0.0
     /** рядом свой герой */
     var inspired = false
+    /** пост: место, откуда отряд сам сорвался в погоню и куда вернётся */
+    var hasPost = false
+    var postX = 0.0
+    var postY = 0.0
+    /** сколько секунд стоит без дела */
+    var idleT = 0.0
 }
 
 class Rally(val x: Double, val y: Double) {
@@ -159,6 +165,8 @@ class Placing(val type: Int) {
     /** стена тянется линией: клетки (индексы) и можно ли строить на каждой */
     var line = IntArray(0)
     var oks = BooleanArray(0)
+    /** стройка участком: палец размечает прямоугольник, здания встают рядами */
+    var area = false
 }
 
 class Stats {
