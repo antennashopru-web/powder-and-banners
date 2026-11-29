@@ -99,7 +99,7 @@ const ATLAS = 1024;
 function buildAtlas(UV, TX) {
   const texs = [...new Set(TX.filter((t) => t))];
   if (!texs.length) return null;
-  const alpha = texs.some((t) => t.userData && t.userData.alpha), ATLAS = alpha ? 512 : 1024;
+  const alpha = texs.some((t) => t.userData && t.userData.alpha), ATLAS = alpha || texs.length <= 2 ? 512 : 1024;
   const g = Math.ceil(Math.sqrt(texs.length)), cs = ATLAS / g, m = 6;
   // сколько раз текстура повторяется на самом «длинном» треугольнике (не больше ATLAS_REP)
   const rep = texs.map(() => 1);
@@ -190,7 +190,7 @@ window.bakeAll = async function () {
       return U[k](team, fr);
     }, 2, BAKE_FRAMES.length);
   }
-  for (const k in KK_BLD) out['b_' + k] = bakeModel((team) => KK_BLD[k](team), 2, 1);
+  for (const k in KK_BLD) out['b_' + k] = bakeModel((team, f) => KK_BLD[k](team, f), 2, k === 'farm' && typeof MILL_FRAMES !== 'undefined' ? MILL_FRAMES : 1);
   for (let k = 0; k < 8; k++) out['tree' + k] = bakeModel(() => kkTree(k), 1, 1);
   out.rock_gold = bakeModel(() => kkRocks('gold'), 1, 1);
   out.rock_stone = bakeModel(() => kkRocks('stone'), 1, 1);

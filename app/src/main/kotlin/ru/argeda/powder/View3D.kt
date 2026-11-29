@@ -44,6 +44,8 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
     val cam = Cam3D()
     private val dens = resources.displayMetrics.density
 
+    /** сколько кадров у модели фермы (крылья мельницы) */
+    private val millFrames = models[Models3D.M_BLD + B_FARM].frames
     /** высота модели (мировые пиксели) для полосок здоровья */
     private val modelTop = FloatArray(Models3D.COUNT) { i ->
         val m = models[i]
@@ -378,6 +380,11 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
             if (!b.built) {
                 buckets[Models3D.M_SCAFFOLD * 2].add(b.x.toFloat(), b.y.toFloat(), 0f, d.w * TILE / 64f * 0.98f, 0f, 0f, 0f, KY * (0.35f + 0.65f * min(1f, prog * 1.6f)), 0f, 1f, hy)
                 if (prog > 0.05f) buckets[(Models3D.M_BLD + b.type) * 2 + team].add(b.x.toFloat(), b.y.toFloat(), 0f, 0.96f, 0f, 0f, 0f, KY * prog, 0f, 1f, hy)
+            } else if (b.type == B_FARM && millFrames > 1) {
+                // крылья мельницы крутятся: кадры модели идут по кругу
+                val ph = (G.time * 2.4 + b.id * 3.7) % millFrames
+                val f0 = ph.toInt()
+                buckets[(Models3D.M_BLD + b.type) * 2 + team].add(b.x.toFloat(), b.y.toFloat(), 0f, 1f, f0.toFloat(), ((f0 + 1) % millFrames).toFloat(), (ph - f0).toFloat(), KY, 0f, 1f, hy)
             } else buckets[(Models3D.M_BLD + b.type) * 2 + team].add(b.x.toFloat(), b.y.toFloat(), 0f, 1f, 0f, 0f, 0f, KY, 0f, 1f, hy)
         }
         // отряды

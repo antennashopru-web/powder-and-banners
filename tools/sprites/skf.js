@@ -3,7 +3,7 @@
    Модели скачиваются в skf/ скриптом fetch-sketchfab.py (нужен свой токен Sketchfab). */
 'use strict';
 const SKF = {};
-const SKF_LIST = ['cannon', 'mortar', 'horse', 'house', 'tower', 'mill', 'hall', 'store', 'barracks', 'stable', 'foundry', 'arsenal', 'academy'];
+const SKF_LIST = ['cannon', 'mortar', 'horse', 'house', 'tower', 'hall', 'store', 'barracks', 'stable', 'foundry', 'arsenal', 'academy'];
 async function skfLoad() {
   for (const n of SKF_LIST) if (!SKF[n]) SKF[n] = await loadGLTF('skf/' + n + '.glb');
 }
@@ -141,17 +141,6 @@ KK_BLD.foundry = (t) => yard(t, skfBld('foundry', 84, 82), 98, [['flag', 14, -43
 KK_BLD.arsenal = (t) => yard(t, skfBld('arsenal', 82, 80), 98, [['flag', 14, -43, 43], ['barrel', 8, 40, 30], ['barrel', 8, 43, 20], ['barrel', 7, 34, 40], ['crate_A_big', 11, -40, 36, 0.3]]);
 KK_BLD.academy = (t) => yard(t, skfBld('academy', 88, 86), 98, [['flag', 14, -43, 43], ['flag', 14, 43, 43]]);
 KK_BLD.tower = (t) => yard(t, fitModel(skfClone('tower'), 32, 32), 64, [['barrel', 6, 26, 26], ['crate_A_small', 5, -27, 27, 0.6], ['ladder', 10, -26, -24, 0.8], ['flag', 12, 25, -20]]);
-{
-  const farm = KK_BLD.farm;
-  KK_BLD.farm = (t) => {
-    const g = farm(t);
-    // мельница KayKit — последний крупный объект с x=24, z=-34: заменяем на мельницу со Sketchfab
-    const old = g.children.find((o) => Math.abs(o.position.x - 24) < 0.01 && Math.abs(o.position.z + 34) < 0.01);
-    if (old) g.remove(old);
-    place(g, skfClone('mill'), 44, 24, -34);
-    return g;
-  };
-}
 function kkMortar(team, fr) {
   const g = buildMortar(team, fr);
   const w = gunner(team, fr); w.position.set(-17, 0, -11); w.scale.setScalar(0.95); g.add(w);
