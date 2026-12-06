@@ -35,6 +35,7 @@ class Goal(
 
 const val TASK_GATHER = 0
 const val TASK_BUILD = 1
+const val TASK_REPAIR = 2
 
 class Task(val type: Int, val res: Int = -1) {
     var tile = -1
@@ -66,6 +67,16 @@ class Unt(val type: Int) : Ent(K_U) {
     var hasAmove = false
     var amX = 0.0
     var amY = 0.0
+    /** рядом свой герой */
+    var inspired = false
+    /** пост: место, откуда отряд сам сорвался в погоню и куда вернётся */
+    var hasPost = false
+    var postX = 0.0
+    var postY = 0.0
+    /** сколько секунд стоит без дела */
+    var idleT = 0.0
+    /** зверь: бежит от людей до этого времени */
+    var fleeT = 0.0
 }
 
 class Rally(val x: Double, val y: Double) {
@@ -153,6 +164,11 @@ class Placing(val type: Int) {
     var tx = 0
     var ty = 0
     var ok = false
+    /** стена тянется линией: клетки (индексы) и можно ли строить на каждой */
+    var line = IntArray(0)
+    var oks = BooleanArray(0)
+    /** стройка участком: палец размечает прямоугольник, здания встают рядами */
+    var area = false
 }
 
 class Stats {
@@ -165,6 +181,7 @@ class Stats {
 
 class AI(val diff: Int, var nextAttack: Double) {
     var wave = 0
+    var walls = 0
     var hasHome = false
     var hx = 0.0
     var hy = 0.0
