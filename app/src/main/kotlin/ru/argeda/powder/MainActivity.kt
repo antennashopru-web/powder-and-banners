@@ -70,6 +70,8 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
 
     private var optDiff = 1
     private var optSize = 80
+    /** большая битва: вы и 4 союзника против 4 противников */
+    private var optBig = false
     /** пакт о ненападении в начале битвы, минут */
     private var optTruce = 10
     /** стартовый капитал: 0 обычный, 1 большой, 2 огромный */
@@ -270,6 +272,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         if (it != null && it.hasExtra("start")) {
             optDiff = it.getIntExtra("start", 1).coerceIn(0, 2)
             optSize = it.getIntExtra("size", 80)
+            optBig = it.getBooleanExtra("big", false)
             optTruce = it.getIntExtra("truce", 0)
             optCap = it.getIntExtra("capital", 0)
             if (it.getBooleanExtra("gfx2d", false)) set3d(false, save = false)
@@ -537,6 +540,10 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         menuIcons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         c.addView(menuIcons, LinearLayout.LayoutParams(WC, WC).apply { bottomMargin = dp(4) })
         c.addView(row("Противник", seg(arrayOf("Лёгкий", "Обычный", "Трудный"), 1) { optDiff = it }))
+        optBig = prefs.getBoolean("big", false)
+        c.addView(row("Битва", seg(arrayOf("1 на 1", "4 на 4"), if (optBig) 1 else 0) {
+            optBig = it == 1; prefs.edit().putBoolean("big", optBig).apply()
+        }))
         c.addView(row("Карта", seg(arrayOf("Малая", "Средняя", "Большая"), 1) { optSize = intArrayOf(64, 80, 100)[it] }))
         val truces = intArrayOf(0, 5, 10, 15)
         optTruce = prefs.getInt("truce", 10)
@@ -584,6 +591,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             "<b>Охота:</b> в лесах и на лугах живут олени, кабаны, волки и медведи. Постройте Охотничий дом и наймите охотников: они сами выслеживают зверя. За оленя и кабана дают еду, за волка и медведя ещё и золото за шкуру. Волки и медведи нападают на тех, кто подошёл близко. На зверя можно послать и любые свои войска: выберите их и нажмите на зверя.",
             "<b>Склад и рудник:</b> Склад принимает добычу, поставьте его у леса или залежи, чтобы крестьянам было ближе носить. Рудник ставится рядом с залежью камня или золота: добыча из неё идёт в полтора раза быстрее. Залежей на карте стало больше.",
             "<b>Войска сами:</b> свободные отряды идут на помощь, когда рядом нападают на своих, и возвращаются на место после боя. Крестьяне без дела сами находят работу.",
+            "<b>Битва 4 на 4:</b> в меню в строке «Битва» выберите «4 на 4». С вами сражаются 4 союзника, против вас 4 противника, карта больше. Цвет кольца под войсками и флажка над ратушей показывает, чья это армия; союзники в нашей форме, их полоски здоровья голубые. Победа, когда разбиты все противники; поражение, если пала ваша армия и город.",
             "<b>Пакт о ненападении:</b> перед битвой выберите в меню срок пакта. Пока идёт таймер вверху экрана, ни вы, ни противник не можете нападать: стройте город и армию. Когда срок выйдет, начнётся война.",
             "<b>Драконы:</b> стройте логово дракона. Драконы летают над лесом и водой и жгут огнём всё вокруг цели. Пикинёры, рейтары и пушки до них не достают: сбивают их мушкетёры, башни и ратуша.",
         )
@@ -908,10 +916,10 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
                 else if (t != null && t.type == TASK_REPAIR) "Чинит: " + BLD[t.b!!.type].name.lowercase()
                 else if (t != null) "Добывает: " + RNAME[t.res].lowercase() + (if (e.carry > 0) " (${e.carry})" else "")
                 else if (e.target != null) "В бою" else if (e.goal != null) "В пути" else "Ожидает"
-                setInfo(spr!!.unitIcons[e.type], d.name + if (e.team > 0) " (враг)" else "", e.hp / e.maxhp, "${ceil(e.hp).toInt()}/${e.maxhp.toInt()} · атака ${d.atk.toInt()}", -1.0, if (e.team != 0) d.desc else if (e.type == U_HERO && st == "Ожидает") "Свои рядом бьют сильнее" else st)
+                setInfo(spr!!.unitIcons[e.type], d.name + whose(g, e.team), e.hp / e.maxhp, "${ceil(e.hp).toInt()}/${e.maxhp.toInt()} · атака ${d.atk.toInt()}", -1.0, if (e.team != 0) d.desc else if (e.type == U_HERO && st == "Ожидает") "Свои рядом бьют сильнее" else st)
             } else if (e is Bld) {
                 val d = BLD[e.type]
-                val nm = d.name + if (e.team != 0) " (враг)" else ""
+                val nm = d.name + whose(g, e.team)
                 val hpT = "${ceil(e.hp).toInt()}/${e.maxhp.toInt()}"
                 val ic = spr!!.bldIcons[e.type]
                 if (!e.built) setInfo(ic, nm, e.hp / e.maxhp, hpT, -1.0, "Строится: ${floor(e.progress / d.time * 100).toInt()}%")
@@ -1169,11 +1177,13 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     // ------------------------------------------------------------ игра
     private fun startGame() {
         val v = gv ?: return
-        val g = Game(optSize, optDiff, false, this, v.vwDp, v.vhDp)
+        // в битве 4 на 4 карта крупнее: девяти армиям нужно место
+        val size = if (optBig) (if (optSize <= 64) 96 else if (optSize <= 80) 112 else 128) else optSize
+        val g = Game(size, optDiff, false, this, v.vwDp, v.vhDp, teams = if (optBig) NT else 2)
         g.startTruce(optTruce * 60.0)
         g.startCapital(optCap)
         launch(g)
-        hud.postDelayed({ if (G === g) toast(if (optTruce > 0) "Пакт о ненападении на $optTruce мин: стройтесь спокойно, никто не нападёт" else "Выделите крестьян и постройте ферму и дома") }, 800)
+        hud.postDelayed({ if (G === g) toast(if (optBig) "Битва 4 на 4: с вами 4 союзника, против вас 4 противника. Цвет кольца под войсками — цвет знамени" else if (optTruce > 0) "Пакт о ненападении на $optTruce мин: стройтесь спокойно, никто не нападёт" else "Выделите крестьян и постройте ферму и дома") }, 800)
     }
 
     /** сколько миссий кампании пройдено (следующая по счёту открыта) */
@@ -1265,7 +1275,8 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             if (autoCamT <= 0) {
                 autoCamT = 4.0
                 val army = g.units.filter { it.team == 0 && it.type != U_PEASANT }
-                val fight = army.filter { it.target != null }
+                // большая битва: если наши не в бою, показать бой союзников
+                val fight = army.filter { it.target != null }.ifEmpty { if (g.big) g.units.filter { it.type != U_PEASANT && it.target is Unt && g.side(it.team) == 0 } else emptyList() }
                 val list = if (fight.isNotEmpty()) fight else army
                 if (list.isNotEmpty()) g.centerCam(list.sumOf { it.x } / list.size, list.sumOf { it.y } / list.size)
                 g.sel = ArrayList(list.take(6)); g.uiDirty = true
@@ -1366,14 +1377,17 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         val sec = (g.time % 60).toInt()
         endStats.addView(tv("Время битвы: $m:${sec.toString().padStart(2, '0')}", 14f).apply { setPadding(0, dp(4), 0, dp(6)) })
         val tbl = TableLayout(this)
-        val s = g.stats
+        // в большой битве: вы, союзники вместе, противники вместе
+        val s = if (!g.big) g.stats.take(2) else listOf(g.stats[0], sumStats(g, (5 until NT).toList()), sumStats(g, (1..4).toList()))
+        val head = if (!g.big) arrayOf("", "Вы", "Враг") else arrayOf("", "Вы", "Союзники", "Противники")
+        fun line(n: String, f: (Stats) -> Int) = arrayOf(n) + s.map { "${f(it)}" }
         val rows = arrayOf(
-            arrayOf("", "Вы", "Враг"),
-            arrayOf("Добыто", "${s[0].gathered}", "${s[1].gathered}"),
-            arrayOf("Обучено", "${s[0].trained}", "${s[1].trained}"),
-            arrayOf("Построено", "${s[0].built}", "${s[1].built}"),
-            arrayOf("Уничтожено", "${s[0].killed}", "${s[1].killed}"),
-            arrayOf("Потеряно", "${s[0].lost}", "${s[1].lost}"),
+            head,
+            line("Добыто") { it.gathered },
+            line("Обучено") { it.trained },
+            line("Построено") { it.built },
+            line("Уничтожено") { it.killed },
+            line("Потеряно") { it.lost },
         )
         for (r in rows) {
             val tr = TableRow(this)
@@ -1387,4 +1401,11 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         root.postDelayed({ if (G === g) endM.visibility = View.VISIBLE }, 1200)
         sfx(if (win) S_DONE else S_CANNON, Double.NaN, Double.NaN)
     }
+
+    private fun sumStats(g: Game, ts: List<Int>) = Stats().apply {
+        for (t in ts) { val a = g.stats[t]; gathered += a.gathered; trained += a.trained; built += a.built; killed += a.killed; lost += a.lost }
+    }
+
+    /** подпись чужого: «(враг)», а в большой битве — чьё знамя */
+    private fun whose(g: Game, t: Int): String = if (t <= 0) "" else if (!g.big) " (враг)" else if (g.side(t) == 0) " (союзник: " + TEAM_NAME[t] + ")" else " (" + TEAM_NAME[t] + ")"
 }

@@ -305,8 +305,8 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
             val y = d.y.toFloat()
             when (d.k) {
                 D_CORPSE -> {
-                    if (d.t < 0.3) { alpha(pb, a); spr.drawUnit(c, d.type, d.team, d.dir, 0, x, y, pb) }
-                    else { alpha(pb, a * 0.9); spr.drawUnit(c, d.type, d.team, d.dir, 8, x, y, pb) }
+                    if (d.t < 0.3) { alpha(pb, a); spr.drawUnit(c, d.type, G.look(d.team), d.dir, 0, x, y, pb) }
+                    else { alpha(pb, a * 0.9); spr.drawUnit(c, d.type, G.look(d.team), d.dir, 8, x, y, pb) }
                     pb.alpha = 255
                 }
                 D_RUIN -> {
@@ -373,11 +373,12 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
             }
             if (e is Bld) {
                 if (isSel) {
-                    ps.color = if (e.team == 0) 0xff7cff6a.toInt() else 0xffff6a5a.toInt(); ps.strokeWidth = 2f
+                    ps.color = if (e.team == 0) 0xff7cff6a.toInt() else if (G.side(e.team) == 0) 0xff7ad8ff.toInt() else 0xffff6a5a.toInt(); ps.strokeWidth = 2f
                     oval(c, e.x.toFloat(), (e.y + e.h * TILE * 0.2).toFloat(), e.w * TILE * 0.62f, e.h * TILE * 0.42f, ps)
                 }
                 if (isWall(e.type) && e.built) { drawWall(c, G, e); continue }
-                spr.drawBuilding(c, e.type, e.team, e.tx * TILE.toFloat(), e.ty * TILE.toFloat(), if (e.built) 1f else (e.progress / BLD[e.type].time).toFloat(), pb, pf, ps)
+                spr.drawBuilding(c, e.type, G.look(e.team), e.tx * TILE.toFloat(), e.ty * TILE.toFloat(), if (e.built) 1f else (e.progress / BLD[e.type].time).toFloat(), pb, pf, ps)
+                if (G.big && e.type == B_HALL) drawPennant(c, e, t)
                 if (e.built && e.hp < e.maxhp * 0.55) drawFire(c, e, t)
                 continue
             }
@@ -385,7 +386,7 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
             val x = u.x.toFloat()
             val y = u.y.toFloat()
             if (isSel) {
-                val col = if (u.team == 0) intArrayOf(124, 255, 106) else intArrayOf(255, 106, 90)
+                val col = if (u.team == 0) intArrayOf(124, 255, 106) else if (G.side(u.team) == 0) intArrayOf(122, 216, 255) else intArrayOf(255, 106, 90)
                 pf.color = rgba(col[0], col[1], col[2], .18); oval(c, x, y, (u.r + 3).toFloat(), ((u.r + 3) * 0.45).toFloat(), pf)
                 ps.color = rgba(col[0], col[1], col[2], .95); ps.strokeWidth = 1.4f; oval(c, x, y, (u.r + 3).toFloat(), ((u.r + 3) * 0.45).toFloat(), ps)
             }
@@ -394,7 +395,12 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
                 ps.color = rgba(255, 210, 90, .45 + 0.2 * kotlin.math.sin(t * 3)); ps.strokeWidth = 1.6f
                 oval(c, x, y, HERO_AURA.toFloat(), (HERO_AURA * 0.5).toFloat(), ps)
             }
-            spr.drawUnit(c, u.type, u.team, u.dir, unitFrame(u), x, y, pb)
+            if (G.big && u.team >= 0) {
+                // кольцо цвета знамени: чья это армия
+                ps.color = TEAM_COLOR[u.team]; ps.alpha = 200; ps.strokeWidth = 1.6f
+                oval(c, x, y, (u.r + 1.5).toFloat(), ((u.r + 1.5) * 0.45).toFloat(), ps); ps.alpha = 255
+            }
+            spr.drawUnit(c, u.type, G.look(u.team), u.dir, unitFrame(u), x, y, pb)
             if (u.carry > 0 && !u.working && u.carryType >= 0) {
                 pf.color = RCOL[u.carryType]; c.drawRect(x - 7, y - 15, x - 2, y - 9, pf)
                 ps.color = rgba(30, 20, 10, .7); ps.strokeWidth = 0.8f; c.drawRect(x - 7, y - 15, x - 2, y - 9, ps)
@@ -413,7 +419,7 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
             val bh = if (e is Bld) 3.5f else 2.5f
             pf.color = rgba(20, 12, 6, .78); rf.set(x - 1.2f, y - 1.2f, x + w + 1.2f, y + bh + 1.2f); c.drawRoundRect(rf, 1.6f, 1.6f, pf)
             val f = clamp(e.hp / e.maxhp, 0.0, 1.0).toFloat()
-            pf.color = if (e.team != 0) 0xffe0503c.toInt() else if (f > 0.5) 0xff6ad23e.toInt() else if (f > 0.25) 0xffeec23a.toInt() else 0xffee4433.toInt()
+            pf.color = if (G.side(e.team) != 0) 0xffe0503c.toInt() else if (e.team != 0) 0xff5ab8ff.toInt() else if (f > 0.5) 0xff6ad23e.toInt() else if (f > 0.25) 0xffeec23a.toInt() else 0xffee4433.toInt()
             c.drawRect(x, y, x + w * f, y + bh, pf)
             pf.color = rgba(255, 255, 255, .28); c.drawRect(x, y, x + w * f, y + bh * 0.4f, pf)
             if (e is Bld && !e.built) { pf.color = 0xffe8b84a.toInt(); c.drawRect(x, y + bh + 2, x + w * (e.progress / BLD[e.type].time).toFloat(), y + bh + 4, pf) }
@@ -586,16 +592,29 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
         val cx = b.x.toFloat()
         val cy = b.y.toFloat()
         if (b.type == B_GATE) {
-            if (G.gateVertical(b)) spr.drawWallPart(c, 4, b.team, cx, cy, pb)
-            else spr.drawBuilding(c, b.type, b.team, b.tx * TILE.toFloat(), b.ty * TILE.toFloat(), 1f, pb, pf, ps)
+            if (G.gateVertical(b)) spr.drawWallPart(c, 4, G.look(b.team), cx, cy, pb)
+            else spr.drawBuilding(c, b.type, G.look(b.team), b.tx * TILE.toFloat(), b.ty * TILE.toFloat(), 1f, pb, pf, ps)
             return
         }
         val m = G.wallLinks(b)
-        if (m and 8 != 0) spr.drawWallPart(c, 3, b.team, cx, cy, pb)
-        if (m and 4 != 0) spr.drawWallPart(c, 2, b.team, cx, cy, pb)
-        if (m and 1 != 0) spr.drawWallPart(c, 0, b.team, cx, cy, pb)
-        spr.drawBuilding(c, b.type, b.team, b.tx * TILE.toFloat(), b.ty * TILE.toFloat(), 1f, pb, pf, ps)
-        if (m and 2 != 0) spr.drawWallPart(c, 1, b.team, cx, cy, pb)
+        if (m and 8 != 0) spr.drawWallPart(c, 3, G.look(b.team), cx, cy, pb)
+        if (m and 4 != 0) spr.drawWallPart(c, 2, G.look(b.team), cx, cy, pb)
+        if (m and 1 != 0) spr.drawWallPart(c, 0, G.look(b.team), cx, cy, pb)
+        spr.drawBuilding(c, b.type, G.look(b.team), b.tx * TILE.toFloat(), b.ty * TILE.toFloat(), 1f, pb, pf, ps)
+        if (m and 2 != 0) spr.drawWallPart(c, 1, G.look(b.team), cx, cy, pb)
+    }
+
+    /** знамя команды над ратушей в большой битве */
+    private fun drawPennant(c: Canvas, b: Bld, t: Double) {
+        val x = (b.tx + b.w * 0.86f) * TILE
+        val y1 = (b.ty + b.h * 0.35f) * TILE
+        val y0 = y1 - 58f
+        ps.color = 0xff3a2614.toInt(); ps.strokeWidth = 2.2f; c.drawLine(x, y0, x, y1, ps)
+        val wv = (kotlin.math.sin(t * 4 + b.id) * 2.5).toFloat()
+        val path = android.graphics.Path()
+        path.moveTo(x, y0); path.lineTo(x + 24f, y0 + 3f + wv); path.lineTo(x + 20f, y0 + 9f + wv * 0.5f); path.lineTo(x + 24f, y0 + 15f + wv); path.lineTo(x, y0 + 16f); path.close()
+        pf.color = TEAM_COLOR[b.team.coerceIn(0, NT - 1)]; c.drawPath(path, pf)
+        ps.color = 0xc0201008.toInt(); ps.strokeWidth = 1f; c.drawPath(path, ps)
     }
 
     private fun drawFire(c: Canvas, b: Bld, t: Double) {
@@ -669,9 +688,9 @@ class GameView(ctx: Context, val spr: Sprites) : View(ctx) {
             p.color = if (m.res == GOLD) 0xffffd84a.toInt() else 0xffc8ccd0.toInt()
             mc.drawRect(m.tx * s, m.ty * s, (m.tx + 2) * s, (m.ty + 2) * s, p)
         }
-        for (b in G.blds) if (G.seen(b)) { p.color = if (b.team != 0) 0xffff5a4a.toInt() else 0xff5a9aff.toInt(); mc.drawRect(b.tx * s, b.ty * s, (b.tx + b.w) * s, (b.ty + b.h) * s, p) }
+        for (b in G.blds) if (G.seen(b)) { p.color = if (G.big) TEAM_COLOR[b.team] else if (b.team != 0) 0xffff5a4a.toInt() else 0xff5a9aff.toInt(); mc.drawRect(b.tx * s, b.ty * s, (b.tx + b.w) * s, (b.ty + b.h) * s, p) }
         for (u in G.units) if (G.seen(u)) {
-            p.color = if (u.team != 0) 0xffff8a7a.toInt() else 0xffa8d0ff.toInt()
+            p.color = if (G.big) TEAM_COLOR[u.team] else if (u.team != 0) 0xffff8a7a.toInt() else 0xffa8d0ff.toInt()
             val x = (u.x / TILE * s).toFloat() - 1
             val y = (u.y / TILE * s).toFloat() - 1
             mc.drawRect(x, y, x + 2, y + 2, p)
