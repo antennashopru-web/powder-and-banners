@@ -146,6 +146,17 @@ jobs:
             adb shell am start -n ru.argeda.powder/.MainActivity --ei start 1 --ez hunt true --ez gfx2d true
             sleep 25
             adb exec-out screencap -p > shots/21-hunt-2d.png
+            adb shell am force-stop ru.argeda.powder
+            adb shell am start -n ru.argeda.powder/.MainActivity --ei start 1 --ez big true --ez autopilot true --ei speed 3
+            sleep 30
+            adb exec-out screencap -p > shots/22-big-start.png
+            sleep 150
+            adb exec-out screencap -p > shots/23-big-battle.png
+            adb shell dumpsys gfxinfo ru.argeda.powder > shots/gfxinfo-big.txt || true
+            adb shell am force-stop ru.argeda.powder
+            adb shell am start -n ru.argeda.powder/.MainActivity --ei start 1 --ez big true --ez autopilot true --ei speed 3 --ez gfx2d true
+            sleep 150
+            adb exec-out screencap -p > shots/24-big-2d.png
             adb logcat -d > shots/logcat.txt || true
 
       - uses: actions/upload-artifact@v4

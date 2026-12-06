@@ -22,21 +22,21 @@ object Save {
     fun toJson(g: Game): JSONObject {
         val o = JSONObject()
         o.put("v", VERSION)
-        o.put("size", g.size); o.put("diff", g.diff); o.put("seed", g.seed)
+        o.put("size", g.size); o.put("diff", g.diff); o.put("seed", g.seed); o.put("teams", g.teams)
         o.put("time", g.time); o.put("speed", g.speed); o.put("mission", g.mission); o.put("truce", g.truce)
         o.put("camX", g.camX); o.put("camY", g.camY); o.put("camZ", g.camZ)
         o.put("saved", System.currentTimeMillis())
         o.put("terrain", b64(g.terrain))
         o.put("wood", b64(ByteArray(g.wood.size) { g.wood[it].coerceIn(0, 127).toByte() }))
         o.put("explored", b64(g.explored))
-        o.put("res", JSONArray().put(dArr(g.res[0])).put(dArr(g.res[1])))
+        o.put("res", JSONArray().apply { for (t in 0 until g.teams) put(dArr(g.res[t])) })
         o.put("price", dArr(g.price))
-        o.put("tech", JSONArray().put(iArr(g.tech[0])).put(iArr(g.tech[1])))
+        o.put("tech", JSONArray().apply { for (t in 0 until g.teams) put(iArr(g.tech[t])) })
         o.put("stats", JSONArray().apply {
-            for (s in g.stats) put(iArr(intArrayOf(s.killed, s.lost, s.trained, s.built, s.gathered)))
+            for (s in g.stats.take(g.teams)) put(iArr(intArrayOf(s.killed, s.lost, s.trained, s.built, s.gathered)))
         })
         o.put("ai", JSONArray().apply {
-            for (a in g.ai) put(if (a == null) JSONObject.NULL else JSONObject().apply {
+            for (a in g.ai.take(g.teams)) put(if (a == null) JSONObject.NULL else JSONObject().apply {
                 put("diff", a.diff); put("next", a.nextAttack); put("wave", a.wave); put("walls", a.walls)
                 put("home", a.hasHome); put("hx", a.hx); put("hy", a.hy)
             })
@@ -99,7 +99,7 @@ object Save {
 
     private fun load(o: JSONObject, host: Host, vw: Double, vh: Double): Game? {
         if (o.optInt("v") != VERSION) return null
-        val g = Game(o.getInt("size"), o.getInt("diff"), false, host, vw, vh, blank = true, seed0 = o.getInt("seed"))
+        val g = Game(o.getInt("size"), o.getInt("diff"), false, host, vw, vh, blank = true, seed0 = o.getInt("seed"), teams = o.optInt("teams", 2).coerceIn(2, NT))
         val N = g.W * g.H
         unb64(o.getString("terrain")).copyInto(g.terrain, 0, 0, N)
         val wd = unb64(o.getString("wood"))
@@ -110,16 +110,16 @@ object Save {
         g.mission = o.optInt("mission", -1)
         g.truce = o.optDouble("truce", 0.0)
         val rs = o.getJSONArray("res")
-        readD(rs.getJSONArray(0), g.res[0]); readD(rs.getJSONArray(1), g.res[1])
+        for (t in 0 until minOf(g.teams, rs.length())) readD(rs.getJSONArray(t), g.res[t])
         readD(o.getJSONArray("price"), g.price)
         val st = o.getJSONArray("stats")
-        for (t in 0..1) {
+        for (t in 0 until minOf(g.teams, st.length())) {
             val a = st.getJSONArray(t)
             g.stats[t].killed = a.getInt(0); g.stats[t].lost = a.getInt(1); g.stats[t].trained = a.getInt(2)
             g.stats[t].built = a.getInt(3); g.stats[t].gathered = a.getInt(4)
         }
         val ai = o.getJSONArray("ai")
-        for (t in 0..1) {
+        for (t in 0 until minOf(g.teams, ai.length())) {
             val a = ai.optJSONObject(t) ?: continue
             g.ai[t] = AI(a.getInt("diff"), a.getDouble("next")).apply {
                 wave = a.getInt("wave"); walls = a.optInt("walls", 0); hasHome = a.getBoolean("home"); hx = a.getDouble("hx"); hy = a.getDouble("hy")
@@ -137,7 +137,7 @@ object Save {
             g.mines.add(m); mineById[m.id] = m
         }
         // улучшения: до зданий, от них зависит прочность
-        o.optJSONArray("tech")?.let { ta -> for (t in 0..1) { val a = ta.getJSONArray(t); for (i in 0 until minOf(a.length(), TECH.size)) g.tech[t][i] = a.getInt(i) } }
+        o.optJSONArray("tech")?.let { ta -> for (t in 0 until minOf(g.teams, ta.length())) { val a = ta.getJSONArray(t); for (i in 0 until minOf(a.length(), TECH.size)) g.tech[t][i] = a.getInt(i) } }
         // здания
         val bById = HashMap<Int, Bld>()
         val bjs = o.getJSONArray("blds")

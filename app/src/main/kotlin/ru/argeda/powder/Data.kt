@@ -272,3 +272,18 @@ class Heap {
         return top
     }
 }
+
+/** сколько команд может быть в битве: игрок, 4 противника (1..4), 4 союзника (5..8) */
+const val NT = 9
+val TEAM_NAME = arrayOf("Вы", "Алый стяг", "Фиолетовый грифон", "Рыжая башня", "Чёрный волк", "Лазурный сокол", "Белый лев", "Зелёный дуб", "Золотой олень")
+/** цвет знамени команды: кольца под войсками, флажки над зданиями, миникарта */
+val TEAM_COLOR = intArrayOf(0xff3d7dff.toInt(), 0xffe23b2e.toInt(), 0xffa24ad8.toInt(), 0xfff08a1c.toInt(), 0xff3a3a40.toInt(),
+    0xff2ed3e6.toInt(), 0xfff2f2ea.toInt(), 0xff3cbf45.toInt(), 0xffecc531.toInt())
+/** стартовые места в большой битве (доли карты): наши у левого нижнего угла, противники у правого верхнего */
+val BIG_POS = arrayOf(
+    doubleArrayOf(0.07, 0.93), doubleArrayOf(0.93, 0.07), doubleArrayOf(0.93, 0.50), doubleArrayOf(0.50, 0.07), doubleArrayOf(0.69, 0.31),
+    doubleArrayOf(0.07, 0.50), doubleArrayOf(0.50, 0.93), doubleArrayOf(0.31, 0.69), doubleArrayOf(0.07, 0.07),
+)
+
+/** запас (в клетках пути) при неполном расчёте поля: соседи и обходы рядом с бойцом уже посчитаны */
+const val FIELD_MARGIN = 24.0

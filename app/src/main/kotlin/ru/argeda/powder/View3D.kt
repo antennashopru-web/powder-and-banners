@@ -236,6 +236,8 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
     private var lastT = System.nanoTime()
     private val box = DoubleArray(4)
 
+    private fun selCol(G: Game, t: Int) = if (t == 0) 0xff7cff6a.toInt() else if (G.side(t) == 0) 0xff7ad8ff.toInt() else 0xffff6a5a.toInt()
+
     private fun decal(x: Double, z: Double, rx: Double, rz: Double, col: Int, a: Double, shape: Int, rot: Double = 0.0) {
         if (decN + 10 > dec.size) dec = dec.copyOf(dec.size * 2)
         dec[decN] = x.toFloat(); dec[decN + 1] = z.toFloat(); dec[decN + 2] = rx.toFloat(); dec[decN + 3] = rz.toFloat()
@@ -323,7 +325,7 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
                     val fr = if (d.t < 0.3) Models3D.F_IDLE else Models3D.F_DEAD
                     val ang = (d.dir * PI / 4).toFloat()
                     val us = uScale(d.type)
-                    buckets[(Models3D.M_UNIT + d.type) * 2 + d.team.coerceIn(0, 1)].add(d.x.toFloat(), d.y.toFloat(), ang, us, fr.toFloat(), fr.toFloat(), 0f, us * a.toFloat().coerceIn(0.05f, 1f), 0f, 1f)
+                    buckets[(Models3D.M_UNIT + d.type) * 2 + G.look(d.team)].add(d.x.toFloat(), d.y.toFloat(), ang, us, fr.toFloat(), fr.toFloat(), 0f, us * a.toFloat().coerceIn(0.05f, 1f), 0f, 1f)
                     decal(d.x, d.y, 9.0, 6.0, 0xff3a1a10.toInt(), 0.35 * a, 0)
                 }
                 D_RUIN -> {
@@ -355,10 +357,10 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
         for (b in G.blds) {
             if (!vis(b.x, b.y, 120.0) || !G.seen(b)) continue
             val d = BLD[b.type]
-            val team = b.team.coerceIn(0, 1)
+            val team = G.look(b.team)
             if (isWall(b.type)) {
                 // стена: столб и полупролёты к соседям, ворота вдоль или поперёк
-                if (sel.contains(b)) decal(b.x, b.y, TILE * 0.62, TILE * 0.62, if (b.team == 0) 0xff7cff6a.toInt() else 0xffff6a5a.toInt(), 0.95, 1)
+                if (sel.contains(b)) decal(b.x, b.y, TILE * 0.62, TILE * 0.62, selCol(G, b.team), 0.95, 1)
                 val prog = if (b.built) 1f else (b.progress / d.time).toFloat().coerceIn(0f, 1f)
                 val sy = KY * (0.15f + 0.85f * prog)
                 if (!b.built) buckets[Models3D.M_SCAFFOLD * 2].add(b.x.toFloat(), b.y.toFloat(), 0f, 0.48f, 0f, 0f, 0f, KY * 0.6f, 0f, 1f)
@@ -374,7 +376,9 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
                 continue
             }
             decal(b.x, b.y + 4, d.w * TILE * 0.62, d.h * TILE * 0.58, 0xff78603a.toInt(), 0.35, 0)
-            if (sel.contains(b)) decal(b.x, b.y, d.w * TILE * 0.62, d.h * TILE * 0.62, if (b.team == 0) 0xff7cff6a.toInt() else 0xffff6a5a.toInt(), 0.95, 1)
+            // большая битва: вокруг зданий кольцо цвета знамени
+            if (G.big) decal(b.x, b.y + 2, d.w * TILE * 0.7, d.h * TILE * 0.66, TEAM_COLOR[b.team.coerceIn(0, NT - 1)], if (b.type == B_HALL) 0.95 else 0.6, 1)
+            if (sel.contains(b)) decal(b.x, b.y, d.w * TILE * 0.62, d.h * TILE * 0.62, selCol(G, b.team), 0.95, 1)
             val prog = if (b.built) 1f else (b.progress / d.time).toFloat().coerceIn(0f, 1f)
             val hy = bldY(b.x, b.y, d.w, d.h)
             if (!b.built) {
@@ -391,9 +395,8 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
         for (u in G.drawn) {
             if (!vis(u.x, u.y, 40.0) || !G.seen(u)) continue
             if (sel.contains(u)) {
-                val col = if (u.team == 0) 0xff7cff6a.toInt() else 0xffff6a5a.toInt()
-                decal(u.x, u.y, u.r + 4, u.r + 4, col, 0.95, 1)
-            }
+                decal(u.x, u.y, u.r + 4, u.r + 4, selCol(G, u.team), 0.95, 1)
+            } else if (G.big && u.team >= 0) decal(u.x, u.y, u.r + 2, u.r + 2, TEAM_COLOR[u.team], 0.75, 1)
             if (u.type == U_HERO) decal(u.x, u.y, HERO_AURA, HERO_AURA, 0xffffd25a.toInt(), 0.75 + 0.2 * kotlin.math.sin(G.time * 3), 4)
             val target = (u.dir * PI / 4).toFloat()
             var ang = faceAng[u.id] ?: target
@@ -424,7 +427,7 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
                 fa = Models3D.F_WALK + Math.floorMod(i, 8); fb = Models3D.F_WALK + Math.floorMod(i + 1, 8); mix = (ph - i).toFloat()
             } else { fa = Models3D.F_IDLE; fb = fa }
             val us = uScale(u.type)
-            buckets[(Models3D.M_UNIT + u.type) * 2 + u.team.coerceIn(0, 1)].add(u.x.toFloat(), u.y.toFloat(), ang, us, fa.toFloat(), fb.toFloat(), mix, us, 0f, 1f)
+            buckets[(Models3D.M_UNIT + u.type) * 2 + G.look(u.team)].add(u.x.toFloat(), u.y.toFloat(), ang, us, fa.toFloat(), fb.toFloat(), mix, us, 0f, 1f)
         }
         // приказы и точки сбора
         for (m in G.markers) {
@@ -792,7 +795,7 @@ class View3D(ctx: Context, val gv: GameView, models: Array<Model3D>) : FrameLayo
             val x = cx - w / 2
             pf.color = rgba(20, 12, 6, .78); rf.set(x - 1.2f, y - 1.2f, x + w + 1.2f, y + bh + 1.2f); c.drawRoundRect(rf, 1.6f, 1.6f, pf)
             val f = clamp(e.hp / e.maxhp, 0.0, 1.0).toFloat()
-            pf.color = if (e.team != 0) 0xffe0503c.toInt() else if (f > 0.5) 0xff6ad23e.toInt() else if (f > 0.25) 0xffeec23a.toInt() else 0xffee4433.toInt()
+            pf.color = if (game?.let { it.side(e.team) != 0 } ?: (e.team != 0)) 0xffe0503c.toInt() else if (e.team != 0) 0xff5ab8ff.toInt() else if (f > 0.5) 0xff6ad23e.toInt() else if (f > 0.25) 0xffeec23a.toInt() else 0xffee4433.toInt()
             c.drawRect(x, y, x + w * f, y + bh, pf)
             pf.color = rgba(255, 255, 255, .28); c.drawRect(x, y, x + w * f, y + bh * 0.4f, pf)
             if (prog != null) { pf.color = 0xffe8b84a.toInt(); c.drawRect(x, y + bh + 2, x + w * prog, y + bh + 4, pf) }

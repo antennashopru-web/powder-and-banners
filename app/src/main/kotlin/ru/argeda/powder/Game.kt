@@ -38,21 +38,25 @@ object NoHost : Host {
 
 const val STEP = 1.0 / 30
 
-private class FieldEntry(val ver: Int, val d: DoubleArray, var used: Double)
+/** full = false: поле посчитано не на всю карту, а только до клетки того, кто просил (с запасом) */
+private class FieldEntry(val ver: Int, val d: DoubleArray, var used: Double, val reach: Double) {
+    /** клетка и её соседи посчитаны точно */
+    fun covers(cell: Int) = d[cell] <= reach - 3
+}
 
 /** Весь мир и вся логика игры. Не зависит от Android: можно гонять без экрана (ИИ против ИИ). */
 /** blank = true: пустой мир без карты и войск, его заполняет загрузка сохранения (Save.kt) */
 class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoHost, vw: Double = 800.0, vh: Double = 450.0,
-           blank: Boolean = false, seed0: Int = -1) {
+           blank: Boolean = false, seed0: Int = -1, val teams: Int = 2) {
     val W = size
     val H = size
     val seed = if (seed0 >= 0) seed0 else (rnd() * 1e9).toInt()
     val terrain = ByteArray(W * H)
     val wood = IntArray(W * H)
     val occ = IntArray(W * H)
-    /** стены и ворота: 0 нет, 1+команда стена, 4+команда ворота */
+    /** стены и ворота: 0 нет, 1+команда стена, 16+команда ворота */
     val barrier = ByteArray(W * H)
-    /** мостики осадных башен через чужие стены: бит на команду */
+    /** мостики осадных башен через чужие стены: бит на сторону (0 наши, 1 враги) */
     val bridge = ByteArray(W * H)
     /** чья команда сейчас ищет путь: свои ворота для неё проходимы, чужие стены можно проломить */
     var walkTeam = -1
@@ -74,15 +78,27 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     var nextId = 1
     var time = 0.0
     var fieldVer = 1
+    /** сколько полей путей ещё можно пересчитать на этом шаге */
+    private var fieldBudget = 0
     private val fields = HashMap<String, FieldEntry>()
     val explored = ByteArray(W * H)
     val visible = ByteArray(W * H)
-    val res = arrayOf(doubleArrayOf(300.0, 400.0, 200.0, 150.0), doubleArrayOf(300.0, 400.0, 200.0, 150.0))
-    val pop = IntArray(2)
-    val cap = IntArray(2)
-    val stats = arrayOf(Stats(), Stats())
+    val res = Array(NT) { doubleArrayOf(300.0, 400.0, 200.0, 150.0) }
+    val pop = IntArray(NT)
+    val cap = IntArray(NT)
+    val stats = Array(NT) { Stats() }
     /** изученные ступени улучшений у каждой команды */
-    val tech = arrayOf(IntArray(TECH.size), IntArray(TECH.size))
+    val tech = Array(NT) { IntArray(TECH.size) }
+    /** большая битва: игрок и 4 союзника против 4 противников */
+    val big get() = teams > 2
+    /** сторона команды: 0 игрок и союзники (команды 0, 5..8), 1 противники (1..4), -1 звери */
+    fun side(t: Int) = if (t < 0) -1 else if (t == 0 || t >= 5) 0 else 1
+    /** враги ли две команды (звери никому не враги: на них охотятся только по приказу) */
+    fun foe(a: Int, b: Int) = a >= 0 && b >= 0 && side(a) != side(b)
+    /** союзная игроку команда, но не сам игрок */
+    fun allyOfPlayer(t: Int) = t >= 5
+    /** вид формы: 0 наша (синие), 1 вражеская (красные); союзники в нашей форме, отличаются цветом знамени */
+    fun look(t: Int) = if (side(t) == 0) 0 else 1
     var sel = ArrayList<Ent>()
     var placing: Placing? = null
     var amove = false
@@ -113,18 +129,18 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     fun startCapital(k: Int) {
         if (k <= 0) return
         val v = if (k == 1) 3000.0 else 30000.0
-        for (t in 0..1) for (r in 0..3) res[t][r] = max(res[t][r], v)
+        for (t in 0 until NT) for (r in 0..3) res[t][r] = max(res[t][r], v)
         uiDirty = true
     }
-    private val helpT = DoubleArray(2) { -99.0 }
+    private val helpT = DoubleArray(NT) { -99.0 }
     /** зов на помощь: свободные войска рядом идут на обидчика */
     private fun callHelp(t: Ent, src: Unt) {
         val team = t.team
-        if (team !in 0..1 || time - helpT[team] < 0.5) return
+        if (team < 0 || time - helpT[team] < 0.5) return
         helpT[team] = time
         val r = 11.0 * TILE
         for (u in units) {
-            if (u.team != team || u.dead || u.type == U_PEASANT || u.type == U_SIEGE || u.target != null || u.cmd != CMD_NONE || u.task != null) continue
+            if (side(u.team) != side(team) || u.dead || u.type == U_PEASANT || u.type == U_SIEGE || u.target != null || u.cmd != CMD_NONE || u.task != null) continue
             if (abs(u.x - t.x) > r || abs(u.y - t.y) > r) continue
             if (flies(src) && !canHitAir(u)) continue
             if (!u.hasPost) { u.hasPost = true; u.postX = u.x; u.postY = u.y }
@@ -148,13 +164,14 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     var aiT = 0.0
     var endT = 0.0
     var lastAlert = -99.0
+    private var scoutT = -99.0
     var ping: Ping? = null
     var miniDirty = true
     var fogVer = 0
     var uiDirty = true
     private val uHead = IntArray(W * H)
     private var uNext = IntArray(4096)
-    val ai = arrayOfNulls<AI>(2)
+    val ai = arrayOfNulls<AI>(NT)
 
     // рынок: цена 100 единиц еды, дерева, камня в золоте (для игрока)
     val price = doubleArrayOf(PRICE0[FOOD], PRICE0[WOOD], PRICE0[STONE])
@@ -163,10 +180,12 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
 
     private fun newWorld() {
         val P = DIFF[diff]
-        res[1][FOOD] += P.bonus.toDouble(); res[1][WOOD] += P.bonus.toDouble(); res[1][GOLD] += (P.bonus shr 1).toDouble()
+        for (t in 1 until min(teams, 5)) { res[t][FOOD] += P.bonus.toDouble(); res[t][WOOD] += P.bonus.toDouble(); res[t][GOLD] += (P.bonus shr 1).toDouble() }
         genMap()
         seedBeasts()
         ai[1] = AI(diff, P.first)
+        // союзники играют как «обычный» ИИ; противники разнесены по времени первой атаки
+        for (t in 2 until teams) ai[t] = if (t >= 5) AI(1, DIFF[1].first + 30.0 * (t - 5)) else AI(diff, P.first + 40.0 * (t - 1))
         if (auto) ai[0] = AI(1, DIFF[1].first)
         computePop()
         updateFog()
@@ -184,11 +203,17 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         val t = terrain[i].toInt()
         if (t != T_GRASS && t != T_SAND) return false
         val o = occ[i]
-        return o == 0 || (o > 0 && walkTeam >= 0 && (barrier[i].toInt() == 4 + walkTeam || (barrier[i].toInt() != 0 && (bridge[i].toInt() shr walkTeam and 1) == 1)))
+        if (o == 0) return true
+        if (o < 0 || walkTeam < 0) return false
+        val v = barrier[i].toInt()
+        if (v == 0) return false
+        val s = side(walkTeam)
+        // свои и союзные ворота открыты, через чужую стену — по мостику осадной башни
+        return (v >= 16 && side(v - 16) == s) || (bridge[i].toInt() shr s and 1) == 1
     }
-    fun barTeam(i: Int): Int { val v = barrier[i].toInt(); return if (v == 0) -1 else if (v >= 4) v - 4 else v - 1 }
+    fun barTeam(i: Int): Int { val v = barrier[i].toInt(); return if (v == 0) -1 else if (v >= 16) v - 16 else v - 1 }
     /** чужая стена или ворота: путь через неё возможен, если проломить */
-    fun breakable(i: Int): Boolean = !peace && walkTeam >= 0 && barrier[i].toInt() != 0 && barTeam(i) != walkTeam
+    fun breakable(i: Int): Boolean = !peace && walkTeam >= 0 && barrier[i].toInt() != 0 && foe(barTeam(i), walkTeam)
     /** соседние стены/ворота той же команды: биты 1 восток, 2 юг, 4 запад, 8 север */
     fun wallLinks(b: Bld): Int = wallLinksAt(b.tx, b.ty, b.team)
     fun wallLinksAt(tx: Int, ty: Int, team: Int): Int {
@@ -208,35 +233,38 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
 
     // ============================================================ генерация карты
     private fun genMap() {
-        val bx = intArrayOf(6, W - 10)
-        val by = intArrayOf(H - 10, 6)
-        val cx = DoubleArray(2) { bx[it] + 1.5 }
-        val cy = DoubleArray(2) { by[it] + 1.5 }
+        val bx = if (big) IntArray(teams) { clampI(Math.round(BIG_POS[it][0] * W - 1.5).toInt(), 6, W - 10) } else intArrayOf(6, W - 10)
+        val by = if (big) IntArray(teams) { clampI(Math.round(BIG_POS[it][1] * H - 1.5).toInt(), 6, H - 10) } else intArrayOf(H - 10, 6)
+        val cx = DoubleArray(teams) { bx[it] + 1.5 }
+        val cy = DoubleArray(teams) { by[it] + 1.5 }
+        // направление «к центру карты»; у баз посередине края одна из осей нулевая
+        fun dirX(k: Int) = sign(W / 2.0 - cx[k]).let { if (it == 0.0) 1.0 else it }
+        fun dirY(k: Int) = sign(H / 2.0 - cy[k]).let { if (it == 0.0) 1.0 else it }
         for (y in 0 until H) for (x in 0 until W) {
             val n = fbm(x / 8.0, y / 8.0, seed)
             val m = fbm(x / 13.0, y / 13.0, seed + 101)
             var t = T_GRASS
             if (m > 0.71) t = T_WATER else if (m > 0.665) t = T_SAND else if (n > 0.6) t = T_FOREST
-            for (k in 0..1) if (hyp(x - cx[k], y - cy[k]) < 9) t = T_GRASS
+            for (k in 0 until teams) if (hyp(x - cx[k], y - cy[k]) < 9) t = T_GRASS
             val i = y * W + x
             terrain[i] = t.toByte()
             if (t == T_FOREST) wood[i] = 120
         }
-        for (k in 0..1) {
-            val sx = sign(W / 2.0 - cx[k])
-            val sy = sign(H / 2.0 - cy[k])
+        for (k in 0 until teams) {
+            val sx = dirX(k)
+            val sy = dirY(k)
             blob(cx[k] + sx * 10, cy[k] + sy * 4, 2.6, T_FOREST)
             blob(cx[k] + sx * 3, cy[k] + sy * 11, 2.8, T_FOREST)
             blob(cx[k] - sx * 2, cy[k] - sy * 6.5, 1.8, T_FOREST)
             addMine(GOLD, Math.round(cx[k] + sx * 7).toInt() - 1, Math.round(cy[k] - sy * 1).toInt() - 1, 2500)
             addMine(STONE, Math.round(cx[k] - sx * 1).toInt() - 1, Math.round(cy[k] + sy * 7).toInt() - 1, 2500)
         }
-        val extra = if (W >= 90) 7 else 5
+        val extra = if (big) 6 + W / 12 else if (W >= 90) 7 else 5
         for (k in 0 until extra) {
             for (tries in 0 until 200) {
                 val x = fl(W * 0.2 + rnd() * W * 0.6)
                 val y = fl(H * 0.2 + rnd() * H * 0.6)
-                if ((0..1).any { hyp(x - cx[it], y - cy[it]) < 16 }) continue
+                if ((0 until teams).any { hyp(x - cx[it], y - cy[it]) < (if (big) 11 else 16) }) continue
                 val x2 = W - 2 - x
                 val y2 = H - 2 - y
                 if (areaFree(x, y, 2, 2) && areaFree(x2, y2, 2, 2)) {
@@ -246,16 +274,22 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
                 }
             }
         }
-        for (team in 0..1) {
+        for (team in 0 until teams) {
             placeBuilding(B_HALL, team, bx[team], by[team], true)
-            val sx = sign(W / 2.0 - cx[team])
-            val sy = sign(H / 2.0 - cy[team])
+            val sx = dirX(team)
+            val sy = dirY(team)
             for (i in 0 until 6) spawnUnit(U_PEASANT, team, (cx[team] + sx * (2.5 + (i % 3))) * TILE, (cy[team] + sy * 2.6 + (i / 3) * sy) * TILE)
             for (i in 0 until 3) spawnUnit(U_PIKE, team, (cx[team] - sx * 2.6) * TILE, (cy[team] + sy * (i - 1)) * TILE)
         }
         val f = computeField(intArrayOf(idx(fl(cx[1]), fl(cy[1]) + 2)))
         val pi = idx(fl(cx[0]), fl(cy[0]) - 2)
         if (f[pi] >= 1e8) carve(cx[0], cy[0], cx[1], cy[1])
+        // большая битва: от каждой базы должна быть дорога к центру карты
+        if (big) {
+            carve(W / 2.0 - 1, H / 2.0, W / 2.0 + 1, H / 2.0)
+            val g = computeField(intArrayOf(idx(W / 2, H / 2)))
+            for (k in 0 until teams) if (g[idx(fl(cx[k] + dirX(k) * 2), fl(cy[k] + dirY(k) * 2))] >= 1e8) carve(cx[k], cy[k], W / 2.0, H / 2.0)
+        }
     }
 
     private fun blob(cx: Double, cy: Double, r: Double, t: Int) {
@@ -435,7 +469,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         b.maxhp = d.hp * hpMul(team); b.hp = if (built) b.maxhp else max(1.0, b.maxhp * 0.1)
         b.built = built; b.progress = if (built) d.time else 0.0; b.r = d.w * TILE / 2.0
         for (j in ty until ty + d.h) for (i in tx until tx + d.w) { val k = idx(i, j); occ[k] = b.id; terrain[k] = T_GRASS.toByte(); wood[k] = 0 }
-        if (isWall(type)) barrier[idx(tx, ty)] = ((if (type == B_GATE) 4 else 1) + team).toByte()
+        if (isWall(type)) barrier[idx(tx, ty)] = ((if (type == B_GATE) 16 else 1) + team).toByte()
         blds.add(b); byId[b.id] = b; fieldVer++; miniDirty = true
         host.chunksDirty(tx, ty, d.w, d.h)
         for (u in units) {
@@ -488,10 +522,10 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     fun pay(team: Int, c: IntArray, sign: Double = 1.0) { val R = res[team]; for (r in 0..3) if (c[r] != 0) R[r] -= c[r] * sign }
 
     fun computePop() {
-        pop[0] = 0; pop[1] = 0; cap[0] = 0; cap[1] = 0
+        pop.fill(0); cap.fill(0)
         for (u in units) if (!u.dead) pop[u.team] += UNIT[u.type].pop
         for (b in blds) if (!b.dead && b.built && BLD[b.type].pop > 0) cap[b.team] += BLD[b.type].pop
-        cap[0] = min(POP_MAX, cap[0]); cap[1] = min(POP_MAX, cap[1])
+        for (t in 0 until NT) cap[t] = min(POP_MAX, cap[t])
     }
 
     fun canPlace(type: Int, tx: Int, ty: Int, team: Int): Boolean {
@@ -511,12 +545,16 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     }
 
     // ============================================================ поля путей
-    private fun getField(g: Goal): DoubleArray {
-        val key = g.key + "|" + walkTeam
+    private fun getField(g: Goal, cell: Int): DoubleArray {
+        val key = g.key + "|" + side(walkTeam)
         val f = fields[key]
-        if (f != null && f.ver == fieldVer) { f.used = time; return f.d }
-        val d = computeField(g.seeds)
-        fields[key] = FieldEntry(fieldVer, d, time)
+        val has = f != null && f.covers(cell)
+        if (has && f!!.ver == fieldVer) { f.used = time; return f.d }
+        // пересчёт поля дорогой: за шаг не больше нескольких, остальные пока ходят по старому полю
+        if (has && fieldBudget <= 0) { f!!.used = time; return f.d }
+        fieldBudget--
+        val d = computeField(g.seeds, cell)
+        fields[key] = FieldEntry(fieldVer, d, time, lastReach)
         if (fields.size > 120) {
             var ok: String? = null
             var ot = 1e18
@@ -526,8 +564,12 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         return d
     }
 
-    fun computeField(seeds: IntArray): DoubleArray {
+    private var lastReach = Double.MAX_VALUE
+    /** поле расстояний до целей; stopAt >= 0: можно остановиться, когда до этой клетки дошли (плюс запас) */
+    fun computeField(seeds: IntArray, stopAt: Int = -1): DoubleArray {
         val N = W * H
+        var limit = Double.MAX_VALUE
+        lastReach = Double.MAX_VALUE
         val d = DoubleArray(N) { 1e9 }
         val isSeed = BooleanArray(N)
         val hp = Heap()
@@ -536,6 +578,8 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             val i = hp.pop()
             val c = hp.lastC
             if (c > d[i]) continue
+            if (c > limit) { lastReach = limit; break }
+            if (i == stopAt) limit = c + FIELD_MARGIN
             val x = i % W
             val y = i / W
             for (k in 0 until 8) {
@@ -628,7 +672,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         var ty = gy
         var prog = dist
         if (!(dist < 170 && lineClear(u.x, u.y, gx, gy, rect))) {
-            val f = getField(g)
+            val f = getField(g, idx(clampI(fl(u.x / TILE), 0, W - 1), clampI(fl(u.y / TILE), 0, H - 1)))
             val ux = fl(u.x / TILE)
             val uy = fl(u.y / TILE)
             val i = uy * W + ux
@@ -683,7 +727,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
 
     /** кто может бить летающих: стрелки (кроме пушек), башни и ратуша */
     // ============================================================ улучшения
-    fun lvl(team: Int, t: Int) = if (team in 0..1) tech[team][t] else 0
+    fun lvl(team: Int, t: Int) = if (team in 0 until NT) tech[team][t] else 0
     fun atkBonus(u: Unt): Double = (when (u.type) {
         U_PEASANT, U_PIKE, U_CAV, U_HERO -> 1 + 0.15 * lvl(u.team, T_BLADES)
         U_MUSKET, U_GREN, U_DRAGOON -> 1 + 0.15 * lvl(u.team, T_POWDER)
@@ -694,7 +738,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     /** герой жив или уже учится */
     fun hasHero(team: Int) = units.any { it.team == team && !it.dead && it.type == U_HERO } || blds.any { it.team == team && !it.dead && it.queue.contains(U_HERO) }
     private var auraT = 0.0
-    fun nearestEnemyWall(u: Unt, r: Double): Bld? = if (peace) null else blds.filter { !it.dead && it.team != u.team && it.team >= 0 && isWall(it.type) && it.built }
+    fun nearestEnemyWall(u: Unt, r: Double): Bld? = if (peace) null else blds.filter { !it.dead && foe(it.team, u.team) && isWall(it.type) && it.built }
         .minByOrNull { hyp(it.x - u.x, it.y - u.y) }?.takeIf { hyp(it.x - u.x, it.y - u.y) < r }
     private var bridgeT = 0.0
     private val bridgeOn = ArrayList<Int>()
@@ -709,9 +753,9 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             for (j in ty - 1..ty + 1) for (i in tx - 1..tx + 1) {
                 if (!inB(i, j)) continue
                 val k = idx(i, j)
-                if (barrier[k].toInt() == 0 || barTeam(k) == u.team) continue
+                if (barrier[k].toInt() == 0 || !foe(barTeam(k), u.team)) continue
                 if (hyp((i + 0.5) * TILE - u.x, (j + 0.5) * TILE - u.y) > TILE * 1.25) continue
-                now.add(k or (u.team shl 28))
+                now.add(k or (side(u.team) shl 28))
             }
         }
         if (now.size == bridgeOn.size && now.containsAll(bridgeOn)) return
@@ -773,7 +817,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             while (k >= 0) {
                 val v = units[k]
                 k = uNext[k]
-                if (v.team == team || v.dead || (!air && UNIT[v.type].fly)) continue
+                if (!foe(v.team, team) || v.dead || (!air && UNIT[v.type].fly)) continue
                 val d2 = (v.x - x) * (v.x - x) + (v.y - y) * (v.y - y)
                 if (d2 < bd) { bd = d2; best = v }
             }
@@ -783,7 +827,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         var bbd = radius
         for (b in blds) {
             // стены сами по себе не цель: их ломают, только когда они мешают пройти
-            if (b.team == team || b.dead || isWall(b.type)) continue
+            if (!foe(b.team, team) || b.dead || isWall(b.type)) continue
             val d = distRectPt(x, y, entRect(b))
             if (d < bbd) { bbd = d; bb = b }
         }
@@ -801,6 +845,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         if (blds.any { it.dead }) blds.removeAll { it.dead }
         computePop()
         rebuildHash()
+        fieldBudget = if (big) 1 else 4
         for (k in units.indices) { val u = units[k]; if (!u.dead) { walkTeam = u.team; updateUnit(u, dt) } }
         separate(dt)
         updateBeasts(dt)
@@ -819,7 +864,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         for (r in 0..2) price[r] += (PRICE0[r] - price[r]) * min(1.0, dt * 0.004)
         if (sel.isNotEmpty() && sel.any { it.dead }) sel.removeAll { it.dead }
         fogT -= dt; if (fogT <= 0) { fogT = 0.25; updateFog() }
-        aiT -= dt; if (aiT <= 0) { aiT = 1.0; if (ai[1] != null) aiTick(1); if (ai[0] != null) aiTick(0) }
+        aiT -= dt; if (aiT <= 0) { aiT = 1.0; for (t in 1 until NT) if (ai[t] != null) aiTick(t); if (ai[0] != null) aiTick(0) }
         endT -= dt; if (endT <= 0) { endT = 1.0; checkEnd() }
     }
 
@@ -827,7 +872,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         val d = UNIT[u.type]
         u.cd -= dt; u.aimT -= dt; u.hitT -= dt; u.moving = false; u.working = false
         val tg = u.target
-        if (tg != null && (tg.dead || tg.kind == K_M || (peace && tg.team >= 0 && tg.team != u.team))) {
+        if (tg != null && (tg.dead || tg.kind == K_M || (peace && foe(tg.team, u.team)) || (tg.team >= 0 && !foe(tg.team, u.team) && tg.team != u.team))) {
             u.target = null; u.goal = null
             if (u.cmd == CMD_AMOVE && u.hasAmove) goalPt(u, u.amX, u.amY, 10.0)
             else if (u.cmd == CMD_ATTACK) u.cmd = CMD_NONE
@@ -975,11 +1020,11 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             host.sfx(S_IMPACT, t.x, t.y)
             damage(t, d.atk * m, u)
             for (v in ArrayList(units)) {
-                if (v === t || v.dead || v.team == u.team || UNIT[v.type].fly) continue
+                if (v === t || v.dead || !foe(v.team, u.team) || UNIT[v.type].fly) continue
                 val dd = hyp(v.x - t.x, v.y - t.y)
                 if (dd < d.splash) damage(v, d.atk * 0.45 * (1 - dd / d.splash * 0.5), u)
             }
-            if (t.kind != K_B) for (b in ArrayList(blds)) if (b.team != u.team && !b.dead && distRectPt(t.x, t.y, entRect(b)) < d.splash * 0.5) damage(b, d.atk * d.vsBld * 0.5, u)
+            if (t.kind != K_B) for (b in ArrayList(blds)) if (foe(b.team, u.team) && !b.dead && distRectPt(t.x, t.y, entRect(b)) < d.splash * 0.5) damage(b, d.atk * d.vsBld * 0.5, u)
         } else if (u.type == U_GREN) {
             // граната: летит дугой и рвётся, задевая всех рядом
             val tx = t.x + (rnd() - 0.5) * 14
@@ -1013,13 +1058,13 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
 
     fun damage(t: Ent, amt: Double, src: Ent?) {
         if (t.dead) return
-        if (peace && t.team >= 0 && (src == null || (src.team >= 0 && src.team != t.team))) return
+        if (peace && t.team >= 0 && (src == null || foe(src.team, t.team))) return
         t.hp -= if (t is Unt) amt * armorMul(t) else amt
         if (t is Unt && src != null && !src.dead && src.kind == K_U && t.target == null && t.cmd != CMD_MOVE && (!flies(src) || canHitAir(t))) {
             if (t.type != U_PEASANT || t.task == null) t.target = src
         }
-        if (src is Unt && !src.dead && src.team != t.team) callHelp(t, src)
-        if (src != null && src.team >= 0 && t.team >= 0 && src.team != t.team && (t.team == 0 || src.team == 0)) fightT = time
+        if (src is Unt && !src.dead && foe(src.team, t.team)) callHelp(t, src)
+        if (src != null && foe(src.team, t.team) && (t.team == 0 || src.team == 0)) fightT = time
         if (t.team == 0 && time - lastAlert > 15) {
             lastAlert = time; host.toast("⚔ Нас атакуют!"); ping = Ping(t.x, t.y)
             host.sfx(S_ALARM, Double.NaN, Double.NaN)
@@ -1029,16 +1074,16 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
 
     fun kill(t: Ent, src: Ent?) {
         t.dead = true; t.hp = 0.0
-        if (src != null && src.team != t.team && src.team >= 0) stats[src.team].killed++
+        if (src != null && foe(src.team, t.team)) stats[src.team].killed++
         if (t.team >= 0) stats[t.team].lost++
-        if (t is Unt && UNIT[t.type].beast && src != null && src.team in 0..1) {
+        if (t is Unt && UNIT[t.type].beast && src != null && src.team >= 0) {
             val l = loot(t.type)
             for (r in 0..3) if (l[r] > 0) { res[src.team][r] += l[r].toDouble(); stats[src.team].gathered += l[r] }
             uiDirty = true
             if (src.team == 0 && time - lootT > 4) { lootT = time; host.toast("🏹 Добыча (" + UNIT[t.type].name.lowercase() + "): " + costStr(l)); host.sfx(S_DONE, Double.NaN, Double.NaN) }
         }
         if (t is Unt) {
-            if (t.type == U_HERO) host.toast(if (t.team == 0) "⚑ Наш генерал пал!" else "⚑ Вражеский генерал повержен!")
+            if (t.type == U_HERO) host.toast(if (t.team == 0) "⚑ Наш генерал пал!" else if (side(t.team) == 0) "⚑ Пал генерал союзников" else "⚑ Вражеский генерал повержен!")
             val d = Decal(D_CORPSE, t.x, t.y, 40.0)
             d.type = t.type; d.team = t.team; d.face = t.face; d.dir = t.dir
             decals.add(d)
@@ -1083,11 +1128,11 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
                     while (q >= 0) {
                         val v = units.getOrNull(q)
                         q = uNext[q]
-                        if (v != null && v.team != p.team && !v.dead && !UNIT[v.type].fly) hit.add(v)
+                        if (v != null && foe(v.team, p.team) && !v.dead && !UNIT[v.type].fly) hit.add(v)
                     }
                 }
                 for (v in hit) { val d = hyp(v.x - p.tx, v.y - p.ty); if (d < p.splash) damage(v, p.dmg * (1 - d / p.splash * 0.6), p.src) }
-                for (b in ArrayList(blds)) if (b.team != p.team && !b.dead && distRectPt(p.tx, p.ty, entRect(b)) < 10) damage(b, p.dmg * (if (p.vs > 0) p.vs else 1.0), p.src)
+                for (b in ArrayList(blds)) if (foe(b.team, p.team) && !b.dead && distRectPt(p.tx, p.ty, entRect(b)) < 10) damage(b, p.dmg * (if (p.vs > 0) p.vs else 1.0), p.src)
                 host.sfx(S_IMPACT, p.tx, p.ty)
             }
         }
@@ -1473,13 +1518,14 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
                 }
             }
         }
-        for (u in units) if (u.team == 0) mark(u.x, u.y, UNIT[u.type].sight)
-        for (b in blds) if (b.team == 0) mark(b.x, b.y, BLD[b.type].sight + 1)
+        // видим всё, что видят наши союзники
+        for (u in units) if (side(u.team) == 0) mark(u.x, u.y, UNIT[u.type].sight)
+        for (b in blds) if (side(b.team) == 0) mark(b.x, b.y, BLD[b.type].sight + 1)
         fogVer++
     }
 
     fun seen(e: Ent): Boolean {
-        if (e.team == 0 || auto) return true
+        if (side(e.team) == 0 || auto) return true
         val tx = clampI(fl(e.x / TILE), 0, W - 1)
         val ty = clampI(fl(e.y / TILE), 0, H - 1)
         if (e.kind == K_U) return visible[ty * W + tx].toInt() == 1
@@ -1582,7 +1628,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             }
             else if (b.type == B_FOUNDRY && cannons < P.cannons && !saveGold) enqueue(b, U_CANNON)
             else if (b.type == B_FOUNDRY && time > 650 && army.count { it.type == U_SIEGE } + b.queue.count { it == U_SIEGE } < 1 &&
-                blds.count { it.team != team && it.team >= 0 && isWall(it.type) } >= 4 && enqueue(b, U_SIEGE)) { }
+                blds.count { foe(it.team, team) && isWall(it.type) } >= 4 && enqueue(b, U_SIEGE)) { }
             else if (b.type == B_FOUNDRY && time > 700 && !saveGold && army.count { it.type == U_MORTAR } + b.queue.size < (P.cannons + 1) / 2) enqueue(b, U_MORTAR)
             else if (b.type == B_LAIR && army.count { it.type == U_DRAGON } + b.queue.size < P.dragons) enqueue(b, U_DRAGON)
             else if (BLD[b.type].research.isNotEmpty() && b.queue.isEmpty() && !saveGold) {
@@ -1604,12 +1650,12 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         if ((time >= A.nextAttack && idle.size >= need) || (idle.size >= 60 && time >= A.nextAttack - P.interval * 0.6)) {
             var tgt: Ent? = null
             var bd = 1e18
-            for (b in blds) if (b.team != team && !b.dead) { val d = hyp(b.x - A.hx, b.y - A.hy); if (d < bd) { bd = d; tgt = b } }
-            if (tgt == null) for (u in units) if (u.team != team && !u.dead) { val d = hyp(u.x - A.hx, u.y - A.hy); if (d < bd) { bd = d; tgt = u } }
+            for (b in blds) if (foe(b.team, team) && !b.dead) { val d = hyp(b.x - A.hx, b.y - A.hy); if (d < bd) { bd = d; tgt = b } }
+            if (tgt == null) for (u in units) if (foe(u.team, team) && !u.dead) { val d = hyp(u.x - A.hx, u.y - A.hy); if (d < bd) { bd = d; tgt = u } }
             if (tgt != null) {
                 groupMove(idle, tgt.x, tgt.y, CMD_AMOVE)
                 A.wave++; A.nextAttack = time + P.interval
-                if (team == 1 && !auto) host.toast("Разведка: враг выступил в поход!")
+                if (side(team) == 1 && !auto && time - scoutT > 40) { scoutT = time; host.toast(if (big) "Разведка: противник выступил в поход!" else "Разведка: враг выступил в поход!") }
             }
         }
     }
@@ -1617,7 +1663,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     /** стена с воротами посередине поперёк дороги к врагу, в 8 клетках от ратуши */
     private fun aiWall(team: Int, A: AI) {
         A.walls++
-        val eh = blds.firstOrNull { it.team != team && !it.dead && it.type == B_HALL } ?: return
+        val eh = blds.filter { foe(it.team, team) && !it.dead && it.type == B_HALL }.minByOrNull { hyp(it.x - A.hx, it.y - A.hy) } ?: return
         var dx = eh.x - A.hx
         var dy = eh.y - A.hy
         val L = hyp(dx, dy).let { if (it < 1) 1.0 else it }
@@ -1737,6 +1783,9 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         val cols = if (n <= 3) n else max(3, ceil(sqrt(n * 2.2)).toInt())
         val sp = if (list.any { it.r > 7 }) 24.0 else 18.0
         val rows = (n + cols - 1) / cols
+        // один общий путь на весь строй (поле до всех мест строя), а не по полю на каждого бойца
+        val slots = IntArray(n)
+        val key = "f" + (groupSeq++)
         for (k in 0 until n) {
             val u = sorted[k]
             val row = k / cols
@@ -1749,8 +1798,11 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             u.task = null; u.target = null; u.cmd = cmd
             u.hasAmove = cmd == CMD_AMOVE; u.amX = sx; u.amY = sy
             goalPt(u, sx, sy, 3.0)
+            slots[k] = u.goal!!.seeds[0]
         }
+        if (n > 1) for (k in 0 until n) { val g = sorted[k].goal!!; sorted[k].goal = Goal(g.x, g.y, null, key, slots, g.arrive, null) }
     }
+    private var groupSeq = 0
 
     fun ownSelUnits(): List<Unt> = sel.filter { it is Unt && it.team == 0 && !it.dead }.map { it as Unt }
 
@@ -1820,10 +1872,10 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
         }
         if (sel0.isNotEmpty()) {
             val shooters = if (flies(hit)) sel0.filter { canHitAir(it) } else sel0
-            if (peace && hit != null && (hit.kind == K_U || hit.kind == K_B) && hit.team == 1) {
+            if (peace && hit != null && (hit.kind == K_U || hit.kind == K_B) && foe(0, hit.team)) {
                 host.toast(truceText() + ". Нападать пока нельзя"); return
             }
-            if (hit != null && (hit.kind == K_U || hit.kind == K_B) && (hit.team == 1 || isBeast(hit)) && shooters.isNotEmpty()) {
+            if (hit != null && (hit.kind == K_U || hit.kind == K_B) && (foe(0, hit.team) || isBeast(hit)) && shooters.isNotEmpty()) {
                 if (shooters.size < sel0.size) groupMove(sel0.filter { !canHitAir(it) }, hit.x, hit.y, CMD_MOVE)
                 for (u in shooters) { u.task = null; u.goal = null; u.target = hit; u.cmd = CMD_ATTACK }
                 marker(hit.x, hit.y - 6, 0xffff4a3a.toInt()); host.sfx(S_ORDER, Double.NaN, Double.NaN); amove = false; uiDirty = true; return
@@ -2011,15 +2063,21 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     private fun checkEnd() {
         if (over) return
         if (mission >= 0) { val r = Campaign.check(this); if (r != 0) { endGame(r > 0); return } }
-        val alive = BooleanArray(2) { t ->
-            blds.any { it.team == t && !it.dead && !isWall(it.type) } || units.any { it.team == t && !it.dead && it.type != U_PEASANT } ||
+        val alive = BooleanArray(teams) { t ->
+            val ok = blds.any { it.team == t && !it.dead && !isWall(it.type) } || units.any { it.team == t && !it.dead && it.type != U_PEASANT } ||
                 units.any { it.team == t && !it.dead && it.type == U_PEASANT && blds.any { b -> b.team == t } }
+            ok && (blds.any { it.team == t && !isWall(it.type) } || units.any { it.team == t })
         }
-        val aliveU = BooleanArray(2) { t -> blds.any { it.team == t && !isWall(it.type) } || units.any { it.team == t } }
-        if (!aliveU[1] || !alive[1]) endGame(true)
-        else if (!aliveU[0] || !alive[0]) endGame(false)
+        if (big) for (t in 1 until teams) if (!alive[t] && !gone[t]) {
+            gone[t] = true
+            if (!auto) host.toast(if (side(t) == 1) "⚑ Противник «" + TEAM_NAME[t] + "» разбит!" else "⚑ Союзник «" + TEAM_NAME[t] + "» пал")
+        }
+        // победа, когда разбиты все противники; поражение, когда пал сам игрок
+        if ((1 until teams).none { side(it) == 1 && alive[it] }) endGame(true)
+        else if (!alive[0]) endGame(false)
     }
 
+    private val gone = BooleanArray(NT)
     private fun endGame(win: Boolean) {
         over = true; winner = if (win) 0 else 1
         host.ended(win)
