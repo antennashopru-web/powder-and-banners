@@ -23,9 +23,10 @@ class Sfx(ctx: Context) {
     private val pool = SoundPool.Builder().setMaxStreams(12)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
         .build()
-    private val ids = Array(7) { IntArray(0) }
-    private val last = LongArray(7)
-    var on = true
+    private val ids = Array(S_COUNT) { IntArray(0) }
+    private val last = LongArray(S_COUNT)
+    /** громкость эффектов из настроек, 0 = выключено */
+    var volume = 1f
 
     init {
         val dir = File(ctx.cacheDir, "sfx").apply { mkdirs() }
@@ -47,18 +48,32 @@ class Sfx(ctx: Context) {
                 tone(it, 0.0, 523.0, 523.0, 0.15, 0.12, TRI); tone(it, 0.12, 659.0, 659.0, 0.2, 0.12, TRI); tone(it, 0.24, 784.0, 784.0, 0.2, 0.12, TRI)
             })
         }
+        // записанные заранее звуки (tools/audio/gen.py): стройка, рубка, кирка, барабан, рожок, обвал
+        fun asset(kind: Int, name: String, variants: Int) {
+            ids[kind] = try {
+                IntArray(variants) { v -> ctx.assets.openFd("audio/s_$name$v.ogg").use { pool.load(it, 1) } }
+            } catch (e: Exception) { IntArray(0) }
+        }
+        asset(S_BUILD, "build", 3)
+        asset(S_CHOP, "chop", 2)
+        asset(S_PICK, "pick", 2)
+        asset(S_TRAIN, "train", 1)
+        asset(S_ALARM, "alarm", 1)
+        asset(S_COLLAPSE, "collapse", 1)
     }
 
     /** vol 0..1 уже с учётом расстояния до центра экрана */
     fun play(kind: Int, vol: Float) {
-        if (!on || vol <= 0.02f) return
+        val g = vol * volume * (if (kind == S_BUILD || kind == S_CHOP || kind == S_PICK) 0.45f else 1f)
+        if (g <= 0.02f) return
         val now = SystemClock.uptimeMillis()
-        if (now - last[kind] < (if (kind == S_SHOT) 60 else 100)) return
+        val gap = when (kind) { S_SHOT -> 60; S_BUILD, S_CHOP, S_PICK -> 220; S_TRAIN, S_ALARM, S_COLLAPSE -> 600; else -> 100 }
+        if (now - last[kind] < gap) return
         last[kind] = now
         val v = ids[kind]
         if (v.isEmpty()) return
         val id = v[Random.nextInt(v.size)]
-        pool.play(id, vol, vol, 1, 0, 1f)
+        pool.play(id, g, g, 1, 0, 0.94f + Random.nextFloat() * 0.12f)
     }
 
     fun release() = pool.release()

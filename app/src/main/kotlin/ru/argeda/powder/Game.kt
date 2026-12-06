@@ -14,6 +14,13 @@ const val S_MELEE = 3
 const val S_CLICK = 4
 const val S_ORDER = 5
 const val S_DONE = 6
+const val S_BUILD = 7
+const val S_CHOP = 8
+const val S_PICK = 9
+const val S_TRAIN = 10
+const val S_ALARM = 11
+const val S_COLLAPSE = 12
+const val S_COUNT = 13
 
 interface Host {
     fun toast(msg: String)
@@ -111,6 +118,8 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
     var peasHold = false
     /** пакт о ненападении: сколько секунд ещё нельзя атаковать */
     var truce = 0.0
+    /** когда наши войска последний раз дрались (для боевой музыки) */
+    var fightT = -99.0
     val peace get() = truce > 0
     fun startTruce(sec: Double) {
         truce = sec
@@ -1055,8 +1064,10 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             if (t.type != U_PEASANT || t.task == null) t.target = src
         }
         if (src is Unt && !src.dead && foe(src.team, t.team)) callHelp(t, src)
+        if (src != null && foe(src.team, t.team) && (t.team == 0 || src.team == 0)) fightT = time
         if (t.team == 0 && time - lastAlert > 15) {
             lastAlert = time; host.toast("⚔ Нас атакуют!"); ping = Ping(t.x, t.y)
+            host.sfx(S_ALARM, Double.NaN, Double.NaN)
         }
         if (t.hp <= 0) kill(t, src)
     }
@@ -1092,6 +1103,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             for (i in 0 until 14) smoke(t.x + (rnd() - 0.5) * t.w * TILE, t.y + (rnd() - 0.5) * t.h * TILE, (rnd() - 0.5) * 10, -10 - rnd() * 15, 2 + rnd() * 2, 8 + rnd() * 8, true)
             boom(t.x, t.y, 0.5, 40.0)
             host.sfx(S_CANNON, t.x, t.y)
+            host.sfx(S_COLLAPSE, t.x, t.y)
             if (t.team == 0) host.toast("Разрушено: " + BLD[t.type].name)
         }
     }
@@ -1299,6 +1311,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
                 if (abs(b.x - u.x) > 1) u.face = if (b.x > u.x) 1 else -1
                 u.dir = dirOf(b.x - u.x, b.y - u.y)
                 val bd = BLD[b.type]
+                if ((u.anim % 0.55) < dt) host.sfx(S_BUILD, b.x, b.y)
                 b.progress += dt; b.hp = min(b.maxhp, b.hp + b.maxhp * 0.9 * dt / bd.time)
                 if (b.progress >= bd.time) finishBuilding(b)
             } else {
@@ -1331,6 +1344,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
             val gt = GTIME[t.res] * (if (t.res >= STONE && mineBoost(u.team, t.mine)) 0.65 else 1.0)
             while (u.workT >= gt) {
                 u.workT -= gt; u.carry++
+                if (t.res == WOOD) host.sfx(S_CHOP, u.x, u.y) else if (t.res != FOOD) host.sfx(S_PICK, u.x, u.y)
                 if (t.res == WOOD) {
                     wood[t.tile]--
                     if (wood[t.tile] == 0) {
@@ -1435,6 +1449,7 @@ class Game(val size: Int, val diff: Int, val auto: Boolean, var host: Host = NoH
                     val p = exitPoint(b)
                     val u = spawnUnit(type, b.team, p[0], p[1])
                     pop[b.team] += d.pop; stats[b.team].trained++
+                    if (b.team == 0) host.sfx(S_TRAIN, Double.NaN, Double.NaN)
                     applyRally(u, b)
                     if (b.team == 0 && sel.contains(b)) uiDirty = true
                 }
