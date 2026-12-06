@@ -58,6 +58,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     private lateinit var root: FrameLayout
     private var spr: Sprites? = null
     private var sfx: Sfx? = null
+    private var music: Music? = null
     private var gv: GameView? = null
     private var v3: View3D? = null
     private var models: Array<Model3D>? = null
@@ -74,7 +75,9 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     private var optTruce = 10
     /** стартовый капитал: 0 обычный, 1 большой, 2 огромный */
     private var optCap = 0
-    private var soundOn = true
+    /** громкость музыки и звуков: 0 выкл, 1 тихо, 2 средне, 3 громко */
+    private var musicLv = 2
+    private var sfxLv = 3
 
     // экраны
     private lateinit var menu: View
@@ -83,7 +86,8 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     private lateinit var endTitle: TextView
     private lateinit var endStats: LinearLayout
     private lateinit var startBtn: TextView
-    private lateinit var soundBtn: TextView
+    private lateinit var pauseMusic: View
+    private lateinit var pauseSfx: View
 
     // HUD
     private lateinit var hud: FrameLayout
@@ -167,6 +171,9 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         setContentView(root)
         hideBars()
         root.post { hideBars() }
+        musicLv = prefs.getInt("music", 2).coerceIn(0, 3)
+        sfxLv = prefs.getInt("sfxv", 3).coerceIn(0, 3)
+        music = Music(this).also { it.volume = Music.LEVELS[musicLv] }
         buildMenu()
         buildSplash()
         Thread {
@@ -216,6 +223,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     private fun onLoaded(s: Sprites, a: Sfx?) {
         if (isFinishing) return
         spr = s; sfx = a
+        a?.volume = Music.LEVELS[sfxLv]
         val v = GameView(this, s)
         gv = v
         root.addView(v, 0, lp(MP, MP))
@@ -389,6 +397,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     override fun onResume() {
         super.onResume()
         v3?.onResume()
+        music?.resume()
         hideBars()
     }
 
@@ -400,6 +409,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     override fun onPause() {
         super.onPause()
         v3?.onPause()
+        music?.pause()
         val g = G
         if (g != null && !demo && !g.over) saveGame()
         if (g != null && !demo && !g.paused && !g.over) togglePause()
@@ -409,6 +419,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         super.onDestroy()
         Choreographer.getInstance().removeFrameCallback(this)
         sfx?.release()
+        music?.release()
     }
 
     @Deprecated("Системная кнопка «Назад» сначала спрашивает игру")
@@ -504,6 +515,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             bs.add(b); s.addView(b)
         }
         paint(on)
+        s.tag = { k: Int -> paint(k) }
         return s
     }
 
@@ -547,6 +559,8 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         c.addView(row("Пакт о ненападении", seg(arrayOf("Нет", "5 мин", "10 мин", "15 мин"), truces.indexOf(optTruce).coerceAtLeast(0)) {
             optTruce = truces[it]; prefs.edit().putInt("truce", optTruce).apply()
         }))
+        c.addView(volumeRow("Музыка", true))
+        c.addView(volumeRow("Звуки", false))
         use3d = gl3 && prefs.getBoolean("3d", true)
         gfxRow = row("Графика", seg(arrayOf("3D", "2D"), if (use3d) 0 else 1) { set3d(it == 0) })
         gfxRow.visibility = if (gl3) View.VISIBLE else View.GONE
@@ -653,6 +667,25 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
 
     private lateinit var saveBtn: TextView
 
+    /** строка настроек громкости; в меню и в паузе одна и та же настройка */
+    private val volSegs = ArrayList<Pair<Boolean, View>>()
+
+    private fun volumeRow(label: String, isMusic: Boolean): LinearLayout {
+        val sg = seg(arrayOf("Выкл", "Тихо", "Средне", "Громко"), if (isMusic) musicLv else sfxLv) { lv ->
+            if (isMusic) {
+                musicLv = lv; prefs.edit().putInt("music", lv).apply(); music?.volume = Music.LEVELS[lv]
+            } else {
+                sfxLv = lv; prefs.edit().putInt("sfxv", lv).apply(); sfx?.volume = Music.LEVELS[lv]
+                sfx?.play(S_CLICK, 1f)
+            }
+            // такая же строка в другом окне (меню / пауза) показывает новое значение
+            @Suppress("UNCHECKED_CAST")
+            for ((m, v) in volSegs) if (m == isMusic) (v.tag as? (Int) -> Unit)?.invoke(lv)
+        }
+        volSegs.add(isMusic to sg)
+        return row(label, sg)
+    }
+
     private fun buildPause(): View {
         val c = card(380)
         c.addView(tv("Пауза", 26f, GOLDTXT, true).apply { setPadding(0, 0, 0, dp(6)) })
@@ -662,10 +695,10 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             saveBtn.text = if (saveGame()) "✓ Сохранено " + timeFmt.format(Date()) else "Не удалось сохранить"
         }
         c.addView(saveBtn)
-        soundBtn = midBtn("Звук: вкл") {
-            soundOn = !soundOn; sfx?.on = soundOn; soundBtn.text = "Звук: " + if (soundOn) "вкл" else "выкл"
-        }
-        c.addView(soundBtn)
+        pauseMusic = volumeRow("Музыка", true)
+        pauseSfx = volumeRow("Звуки", false)
+        c.addView(pauseMusic)
+        c.addView(pauseSfx)
         c.addView(midBtn("Сдаться и выйти в меню") { toMenu() })
         return screen(c)
     }
@@ -1257,6 +1290,15 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
 
     private fun onFrame(dtReal: Double) {
         val g = G ?: return
+        music?.let { m ->
+            when {
+                demo -> m.play(Music.MENU)
+                g.over -> {}
+                !g.peace && g.time - g.fightT < 20 -> m.play(Music.BATTLE)
+                else -> m.play(Music.PEACE)
+            }
+            m.tick(dtReal)
+        }
         if (demo) { demoCam(g, dtReal); return }
         uiT -= dtReal
         if (uiT <= 0 || g.uiDirty) { uiT = 0.25; updateTop(g); updatePanel(g); syncHudButtons(g); syncGroups() }
@@ -1347,6 +1389,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     override fun ended(win: Boolean) {
         val g = G ?: return
         if (demo) { root.postDelayed({ if (demo && G === g) startDemo() }, 4000); return }
+        music?.play(if (win) Music.WIN else Music.LOSE)
         endTitle.text = if (g.mission >= 0) (if (win) "Миссия выполнена!" else "Миссия провалена") else if (win) "Победа!" else "Поражение"
         endStats.removeAllViews()
         endNext.visibility = View.GONE
@@ -1385,6 +1428,6 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         }
         endStats.addView(tbl, LinearLayout.LayoutParams(WC, WC).apply { bottomMargin = dp(6) })
         root.postDelayed({ if (G === g) endM.visibility = View.VISIBLE }, 1200)
-        sfx(if (win) S_DONE else S_CANNON, Double.NaN, Double.NaN)
+        if (musicLv == 0) sfx(if (win) S_DONE else S_CANNON, Double.NaN, Double.NaN)
     }
 }
