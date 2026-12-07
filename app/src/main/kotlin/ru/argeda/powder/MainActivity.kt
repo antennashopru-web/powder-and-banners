@@ -536,8 +536,13 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
     private fun html(s: String): CharSequence = if (Build.VERSION.SDK_INT >= 24) Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY) else Html.fromHtml(s)
 
     private fun buildMenu() {
+        // на широком экране (телефон лёжа) меню в две колонки: слева название и главные кнопки,
+        // справа настройки битвы; на узком — одна колонка, кнопки сверху
+        val dm = resources.displayMetrics
+        val wide = dm.widthPixels / dm.density >= 700f
         val c = card(560)
-        c.addView(tv("Порох и Знамёна", 36f, GOLDTXT, true).apply {
+        val opts = if (wide) card(520) else c
+        c.addView(tv("Порох и Знамёна", if (wide) 32f else 36f, GOLDTXT, true).apply {
             letterSpacing = 0.05f; gravity = Gravity.CENTER
             setShadowLayer(dp(3).toFloat(), 0f, dp(2).toFloat(), 0xff3a1c05.toInt())
             paint.shader = LinearGradient(0f, 0f, 0f, textSize * 1.1f, intArrayOf(0xfffff0b8.toInt(), 0xffffd77a.toInt(), 0xffc8892e.toInt()), null, Shader.TileMode.CLAMP)
@@ -551,6 +556,19 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         c.addView(sub, LinearLayout.LayoutParams(MP, WC))
         menuIcons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         c.addView(menuIcons, LinearLayout.LayoutParams(WC, WC).apply { bottomMargin = dp(4) })
+        menuIcons.visibility = View.GONE
+        startBtn = bigBtn("Загрузка…") { startGame() }
+        startBtn.alpha = 0.6f
+        c.addView(startBtn)
+        c.addView(midBtn("⚔ Кампания") { showCampaign() })
+        contBtn = midBtn("▶ Продолжить") { loadGame() }
+        contBtn.visibility = View.GONE
+        c.addView(contBtn)
+        if (wide) opts.addView(tv("Настройки битвы", 20f, GOLDTXT, true).apply { gravity = Gravity.CENTER; letterSpacing = 0.04f }, LinearLayout.LayoutParams(MP, WC))
+        if (wide) opts.addView(ornament(), LinearLayout.LayoutParams(MP, WC).apply { topMargin = dp(6); bottomMargin = dp(2) })
+        val c0 = c
+        run {
+        val c = opts
         c.addView(row("Противник", seg(arrayOf("Лёгкий", "Обычный", "Трудный"), 1) { optDiff = it }))
         optBig = prefs.getBoolean("big", false)
         c.addView(row("Битва", seg(arrayOf("1 на 1", "4 на 4"), if (optBig) 1 else 0) {
@@ -572,13 +590,7 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
         gfxRow = row("Графика", seg(arrayOf("3D", "2D"), if (use3d) 0 else 1) { set3d(it == 0) })
         gfxRow.visibility = if (gl3) View.VISIBLE else View.GONE
         c.addView(gfxRow)
-        startBtn = bigBtn("Загрузка…") { startGame() }
-        startBtn.alpha = 0.6f
-        c.addView(startBtn)
-        c.addView(midBtn("⚔ Кампания") { showCampaign() })
-        contBtn = midBtn("▶ Продолжить") { loadGame() }
-        contBtn.visibility = View.GONE
-        c.addView(contBtn)
+        }
         val help = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         c.addView(tv("Как играть", 14f).apply {
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG; alpha = 0.85f; setPadding(dp(8), dp(12), dp(8), dp(4)); isClickable = true
@@ -618,12 +630,23 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
             "мельница — «Windmill», KaramellGlass (BlueHour); охотничий дом — «Rustic Wooden Log Cabin - Game Asset», mana5677; склад — «Medieval Warehouse», timowes; рудник — «Mine entrance», almarudjord; " +
             "олень — «Realistic Animated Elk 3D Model», WildMesh 3D; медведь — «Realistic Animated Bear 3D Model», WildMesh 3D; кабан — «Boar», anru97580; волк — «wolf animated», Paleo Modelist; " +
             "скалы — «Rock Boulder 2», Aparicio Silva 3D; ели — «Pine Tree [Game-ready]», Wenedi; лиственные деревья — «Leaf Tree - PS1 Low Poly», Wersaus33; " +
-            "берёзы — «Birch Trees Pack, PS1 Low Poly», Vova Truestory (FlowOff). Модели уменьшены и подогнаны под игру, добавлены цвета команд.<br><b>Текстуры</b> каменной кладки, булыжника, поля, скал, досок и соломы нарисованы нейросетью."), 12f).apply {
+            "берёзы — «Birch Trees Pack, PS1 Low Poly», Vova Truestory (FlowOff); " +
+            "стены, башенки и ворота — «Tower and Castle Walls», LucasPresoto; логово дракона — «Grotto Cavern Cave», pixol3d; бочки — «Barrel», DZs; ящики — «Wooden Boxes», MaX3Dd; " +
+            "тачка — «Wheelbarrow», Peter Nox; колодец — «Stone well», Lyskilde; мешки — «Grain Sack», dalroron; поленница — «Log pile», Aparicio Silva 3D; " +
+            "стойка для оружия — «Wooden And Iron Weapon Rack», Reeeeeece; золото — «Gold Coin Pile / Treasure Loot», wallstreetgoat; трава — «Real Bush», Marbles studio; " +
+            "папоротник — «Plant Bush», Batuhan13; ромашки — «Daisy models pack», LOLIPOP. Модели уменьшены и подогнаны под игру, добавлены цвета команд.<br><b>Текстуры</b> каменной кладки, булыжника, поля, скал, досок и соломы нарисованы нейросетью."), 12f).apply {
             alpha = 0.75f; setLineSpacing(0f, 1.25f); setPadding(0, dp(6), 0, 0)
         })
         c.addView(help, LinearLayout.LayoutParams(MP, WC))
         c.addView(tv("Установлена сборка " + Updater.installed(this), 12.5f, GILT).apply { alpha = 0.85f; setPadding(0, dp(8), 0, dp(4)) })
-        menu = screen(c, true)
+        if (!wide) { menu = screen(c, true); root.addView(menu, lp(MP, MP)); return }
+        val both = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+        val lw = min(dp(380), (dm.widthPixels - dp(48)) * 2 / 5)
+        val rw = min(dp(520), dm.widthPixels - dp(48) - lw - dp(14))
+        both.addView(c0, LinearLayout.LayoutParams(lw, WC))
+        both.addView(opts, LinearLayout.LayoutParams(rw, WC).apply { marginStart = dp(14) })
+        both.layoutParams = FrameLayout.LayoutParams(WC, WC, Gravity.CENTER)
+        menu = screen(both, true)
         root.addView(menu, lp(MP, MP))
     }
 

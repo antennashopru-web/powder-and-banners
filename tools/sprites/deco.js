@@ -1,5 +1,5 @@
 /* Убранство земли для 3D: трава, цветы, кусты, камешки, кувшинки и горы вокруг карты.
-   Камни, кувшинки, горы и холмы — CC0-модели KayKit Medieval Hexagon; трава, цветы и кусты — свои. */
+   Кувшинки, горы и холмы — CC0-модели KayKit Medieval Hexagon; трава, ромашки и папоротник — Sketchfab (CC BY 4.0). */
 'use strict';
 function tuft(seed, col) {
   const g = new THREE.Group(), r = rng(seed), m = mat(col, { roughness: 1 });
@@ -53,12 +53,27 @@ function edgeGround() {
   const p = box(64, 2, 64, mat(0x6a9a40, { roughness: 1 }), 0, -1.2, 0); p.receiveShadow = true; g.add(p);
   return g;
 }
+// реалистичная трава, ромашки и папоротник со Sketchfab (CC BY 4.0): плоскости с прозрачной текстурой
+function skfDeco(model, re, h, seed, gain, p, tint) {
+  const g = new THREE.Group();
+  const o = leafy(skfClone(model, (m) => re.test(m.name)), () => true, p || 1, seed, gain);
+  const hidden = []; o.traverse((m) => { if (m.isMesh && !m.visible) hidden.push(m); }); hidden.forEach((m) => m.parent.remove(m));
+  if (tint) o.traverse((m) => { if (m.isMesh) m.material.color.multiply(new THREE.Color(tint)); });
+  treeAt(g, o, h, 0, 0, seed);
+  return g;
+}
+function bigBush() {
+  const g = skfDeco('fern', /./, 5, 3, 1.25, 0.35);
+  const t = skfDeco('grass', /^tall_bush_1_/, 10, 2, 1.3); t.position.set(4, 0, -3); g.add(t);
+  return g;
+}
 // таблица убранства: номер = индекс (важен порядок, как в Models3D.DECO)
 const KYW = (o) => { const w = new THREE.Group(); o.scale.y /= KY; w.add(o); return w; };   // игра растягивает всё по Y на KY
 const DECO = [
-  () => KYW(tuft(1, 0x5f9a3c)), () => KYW(tuft(2, 0x6fa844)), () => KYW(tuft(3, 0x88a64a)),
-  () => KYW(flowers(4, 0xf4f0f0)), () => KYW(flowers(5, 0xf0d040)), () => KYW(flowers(6, 0xd85a8a)), () => KYW(flowers(7, 0x8a7ae0)),
-  () => KYW(bush(8, false)), () => KYW(bush(9, true)), () => pebbles(10), () => pebbles(13),
+  () => skfDeco('grass', /^Medium_bush_1_/, 8.5, 1, 1.7), () => skfDeco('grass', /^tall_bush_1_/, 10, 2, 1.7), () => skfDeco('grass', /^Medium_bush_3_/, 7, 3, 1.8),
+  () => skfDeco('daisy', /^Daisy_patch_small_1_LOD2/, 6, 4, 1.6), () => skfDeco('daisy', /^Daisy_patch_small_2_LOD2/, 6, 5, 1.6, 1, 0xfff0a0),
+  () => skfDeco('daisy', /^Daisy_patch_big_1_LOD2/, 6.5, 6, 1.6), () => skfDeco('daisy', /^Daisy_patch_big_2_LOD2/, 6.5, 7, 1.6, 1, 0xf0d8ff),
+  () => skfDeco('fern', /./, 3.6, 8, 1.25, 0.3), () => bigBush(), () => pebbles(10), () => pebbles(13),
   () => lily(0), () => lily(1),
   () => bigNature('mountain_A_grass_trees', 150), () => bigNature('mountain_B_grass_trees', 170), () => bigNature('mountain_C_grass', 140),
   () => bigNature('hills_A_trees', 120), () => bigNature('hills_B_trees', 120), () => bigNature('hills_C_trees', 110),
