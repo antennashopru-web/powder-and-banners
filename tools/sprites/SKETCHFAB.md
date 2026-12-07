@@ -44,6 +44,11 @@
 | grass.glb | [Real Bush](https://sketchfab.com/3d-models/real-bush-62618c3260b142cfb7ef499d75a8d21a) | Marbles studio | 62618c3260b142cfb7ef499d75a8d21a |
 | fern.glb | [Plant Bush](https://sketchfab.com/3d-models/plant-bush-42cb7fad10ba44ecbc9ae9cf5fdd63b6) | Batuhan13 | 42cb7fad10ba44ecbc9ae9cf5fdd63b6 |
 | daisy.glb | [Daisy models pack (realistic, optimized)](https://sketchfab.com/3d-models/daisy-models-pack-realistic-optimized-0748471f99f2416a8b66b522c293720f) | LOLIPOP (lolipop_1707) | 0748471f99f2416a8b66b522c293720f |
+| dragon.glb | [Flint Maw](https://sketchfab.com/3d-models/flint-maw-f301bd397cd6492b9df719313ecc51fe) | Spinnee | f301bd397cd6492b9df719313ecc51fe |
+| musket.glb | [Musket](https://sketchfab.com/3d-models/musket-8dd65888025f4b34bc2d5cf7b8cc0347) | Connor S. Nielsen (ConnorNielsen) | 8dd65888025f4b34bc2d5cf7b8cc0347 |
+| spear.glb | [Spear](https://sketchfab.com/3d-models/spear-1c074105edcd442ca0432c05f080505d) | Taldinc (mr00T) | 1c074105edcd442ca0432c05f080505d |
+| mortier.glb | [Medieval Mortier](https://sketchfab.com/3d-models/medieval-mortier-a931843c33b048359019263b70168207) | ViktorKom | a931843c33b048359019263b70168207 |
+| siegetower.glb | [Siege_Tower](https://sketchfab.com/3d-models/siege-tower-7d08a2eb197346f5aed2dc088b17c4d6) | BlackSpire (blackspire) | 7d08a2eb197346f5aed2dc088b17c4d6 |
 
 Скачать (нужен свой API-токен Sketchfab в переменной `SKETCHFAB_TOKEN`):
 

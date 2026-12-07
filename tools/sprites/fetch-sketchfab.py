@@ -12,6 +12,8 @@ MODELS = {
     'barrel': 'ef2024160ce640558614d2d34d1e3c47', 'crates': 'ddecbe4586594bddb4822a90c0cba222', 'wbarrow': 'b6b571899d484eb1b0f8798d1ba30d80',
     'well': '885951c7fc0646f4bb5b136475ee2f6c', 'sack': '9f4cc3c241b641f0aac43e1ffe497559', 'logs': '0bad9fd158ab4cc187857609f710a440',
     'wrack': 'c7ab4de9a61c49879a8d9083d0792567', 'coins': '08339009c87642abbcbbcb282a7153a5',
+    'dragon': 'f301bd397cd6492b9df719313ecc51fe', 'musket': '8dd65888025f4b34bc2d5cf7b8cc0347', 'spear': '1c074105edcd442ca0432c05f080505d',
+    'mortier': 'a931843c33b048359019263b70168207', 'siegetower': '7d08a2eb197346f5aed2dc088b17c4d6',
     'grass': '62618c3260b142cfb7ef499d75a8d21a', 'fern': '42cb7fad10ba44ecbc9ae9cf5fdd63b6', 'daisy': '0748471f99f2416a8b66b522c293720f',
 }
 def sg2mr(d):
