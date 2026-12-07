@@ -318,7 +318,9 @@ class MainActivity : Activity(), Host, Choreographer.FrameCallback {
                     val h = g.blds.first { b -> b.team == 0 && b.type == B_HALL }
                     for (k in 0 until 3) g.spawnUnit(U_DRAGON, 0, h.x + 70 + k * 30, h.y + 60 + (k % 2) * 25)
                     g.spawnUnit(U_DRAGON, 1, h.x + 260, h.y - 120)
-                    g.computePop()
+                    g.computePop(); g.updateFog()
+                    if (it.hasExtra("zoom")) g.camZ = it.getFloatExtra("zoom", 1f).toDouble().coerceIn(0.45, 2.0)
+                    g.centerCam(h.x + 110, h.y + 50)
                 }
                 if (it.getBooleanExtra("upgrades", false)) {
                     // для проверки: арсенал и академия у ратуши, выбран арсенал с его улучшениями
