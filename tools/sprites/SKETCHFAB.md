@@ -31,6 +31,19 @@
 | cabin.glb | [Rustic Wooden Log Cabin - Game Asset](https://sketchfab.com/3d-models/rustic-wooden-log-cabin-game-asset-60cc73cec4744fbda8395bbb9c5193ec) | mana5677 | 60cc73cec4744fbda8395bbb9c5193ec |
 | whouse.glb | [Medieval Warehouse](https://sketchfab.com/3d-models/medieval-warehouse-570438bab7f94bbba71fb86b8a89bde6) | timowes | 570438bab7f94bbba71fb86b8a89bde6 |
 | mine.glb | [Mine entrance](https://sketchfab.com/3d-models/mine-entrance-4b5cb8b903754de4a3665b841090347b) | almarudjord | 4b5cb8b903754de4a3665b841090347b |
+| castlewall.glb | [Tower and Castle Walls](https://sketchfab.com/3d-models/tower-and-castle-walls-fca85f8450604e6f98952a2739f92672) | LucasPresoto | fca85f8450604e6f98952a2739f92672 |
+| cave.glb | [Grotto Cavern Cave](https://sketchfab.com/3d-models/grotto-cavern-cave-aa059550ba7543b9b5eb37d7fc19363d) | pixol3d | aa059550ba7543b9b5eb37d7fc19363d |
+| barrel.glb | [Barrel](https://sketchfab.com/3d-models/barrel-ef2024160ce640558614d2d34d1e3c47) | DZs | ef2024160ce640558614d2d34d1e3c47 |
+| crates.glb | [Wooden Boxes](https://sketchfab.com/3d-models/wooden-boxes-ddecbe4586594bddb4822a90c0cba222) | MaX3Dd | ddecbe4586594bddb4822a90c0cba222 |
+| wbarrow.glb | [Wheelbarrow](https://sketchfab.com/3d-models/wheelbarrow-b6b571899d484eb1b0f8798d1ba30d80) | Peter Nox | b6b571899d484eb1b0f8798d1ba30d80 |
+| well.glb | [Stone well](https://sketchfab.com/3d-models/stone-well-885951c7fc0646f4bb5b136475ee2f6c) | Lyskilde (longtail) | 885951c7fc0646f4bb5b136475ee2f6c |
+| sack.glb | [Grain Sack](https://sketchfab.com/3d-models/grain-sack-9f4cc3c241b641f0aac43e1ffe497559) | dalroron | 9f4cc3c241b641f0aac43e1ffe497559 |
+| logs.glb | [Log pile (game ready asset)](https://sketchfab.com/3d-models/log-pile-game-ready-asset-0bad9fd158ab4cc187857609f710a440) | Aparicio Silva 3D | 0bad9fd158ab4cc187857609f710a440 |
+| wrack.glb | [Wooden And Iron Weapon Rack](https://sketchfab.com/3d-models/wooden-and-iron-weapon-rack-c7ab4de9a61c49879a8d9083d0792567) | Reeeeeece | c7ab4de9a61c49879a8d9083d0792567 |
+| coins.glb | [Gold Coin Pile / Treasure Loot - Low Poly](https://sketchfab.com/3d-models/gold-coin-pile-treasure-loot-low-poly-08339009c87642abbcbbcb282a7153a5) | wallstreetgoat | 08339009c87642abbcbbcb282a7153a5 |
+| grass.glb | [Real Bush](https://sketchfab.com/3d-models/real-bush-62618c3260b142cfb7ef499d75a8d21a) | Marbles studio | 62618c3260b142cfb7ef499d75a8d21a |
+| fern.glb | [Plant Bush](https://sketchfab.com/3d-models/plant-bush-42cb7fad10ba44ecbc9ae9cf5fdd63b6) | Batuhan13 | 42cb7fad10ba44ecbc9ae9cf5fdd63b6 |
+| daisy.glb | [Daisy models pack (realistic, optimized)](https://sketchfab.com/3d-models/daisy-models-pack-realistic-optimized-0748471f99f2416a8b66b522c293720f) | LOLIPOP (lolipop_1707) | 0748471f99f2416a8b66b522c293720f |
 
 Скачать (нужен свой API-токен Sketchfab в переменной `SKETCHFAB_TOKEN`):
 

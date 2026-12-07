@@ -8,6 +8,11 @@ MODELS = {
     'elk': '787834f9caa2474d9f1814b807c072d7', 'bear': 'bffc3c87d2d148ff8533e1cc8a11c9f1', 'boar': '30e7851e9ab14d51aff4bcd7d93836bb', 'wolf': '79bd16a8c36a45c78ccd13b84b7ca99c',
     'cabin': '60cc73cec4744fbda8395bbb9c5193ec', 'whouse': '570438bab7f94bbba71fb86b8a89bde6', 'mine': '4b5cb8b903754de4a3665b841090347b',
     'pine': 'dc3fbd9205cf4027a4455d1f415e0478', 'leaf': 'd799c08100974e1ba352fcd646cb0694', 'birch': '5f9aa7c0a3cf4298a4cac9d4cea59643',
+    'castlewall': 'fca85f8450604e6f98952a2739f92672', 'cave': 'aa059550ba7543b9b5eb37d7fc19363d',
+    'barrel': 'ef2024160ce640558614d2d34d1e3c47', 'crates': 'ddecbe4586594bddb4822a90c0cba222', 'wbarrow': 'b6b571899d484eb1b0f8798d1ba30d80',
+    'well': '885951c7fc0646f4bb5b136475ee2f6c', 'sack': '9f4cc3c241b641f0aac43e1ffe497559', 'logs': '0bad9fd158ab4cc187857609f710a440',
+    'wrack': 'c7ab4de9a61c49879a8d9083d0792567', 'coins': '08339009c87642abbcbbcb282a7153a5',
+    'grass': '62618c3260b142cfb7ef499d75a8d21a', 'fern': '42cb7fad10ba44ecbc9ae9cf5fdd63b6', 'daisy': '0748471f99f2416a8b66b522c293720f',
 }
 def sg2mr(d):
     """Материалы KHR_materials_pbrSpecularGlossiness (лось, медведь, кабан) → обычные, иначе three.js не видит текстуру."""
@@ -39,7 +44,9 @@ def get(url, auth):
             if e.code != 429: raise
             time.sleep(10 * (k + 1))
     raise RuntimeError('rate limit')
+only = set(sys.argv[1:])
 for name, uid in MODELS.items():
+    if only and name not in only: continue
     info = json.loads(get('https://api.sketchfab.com/v3/models/' + uid, False))
     assert info['license']['label'] == 'CC Attribution', (name, info['license']['label'])
     d = json.loads(get('https://api.sketchfab.com/v3/models/%s/download' % uid, True))
