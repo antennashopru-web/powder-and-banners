@@ -26,7 +26,7 @@ function propParts(name, keep, target) {
     let geo = propSimplify(m.geometry.clone(), Math.max(40, Math.round(target * t / total)));
     geo.applyMatrix4(m.matrixWorld);
     geo = geo.index ? geo.toNonIndexed() : geo;
-    out.push({ geo, map: m.material.map, mesh: m.name });
+    out.push({ geo, map: m.material.map, mesh: m.name, mat: m.material.name });
   });
   return out;
 }
