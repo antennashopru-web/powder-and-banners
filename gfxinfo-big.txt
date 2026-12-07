@@ -1,0 +1,61 @@
+Applications Graphics Acceleration Info:
+Uptime: 1307792 Realtime: 1307792
+
+** Graphics info for pid 9848 [ru.argeda.powder] **
+
+Stats since: 1106610424926ns
+Total frames rendered: 397
+Janky frames: 397 (100.00%)
+50th percentile: 1000ms
+90th percentile: 1450ms
+95th percentile: 1700ms
+99th percentile: 2000ms
+Number Missed Vsync: 353
+Number High input latency: 0
+Number Slow UI thread: 385
+Number Slow bitmap uploads: 146
+Number Slow issue draw commands: 397
+Number Frame deadline missed: 397
+HISTOGRAM: 5ms=0 6ms=0 7ms=0 8ms=0 9ms=0 10ms=0 11ms=0 12ms=0 13ms=0 14ms=0 15ms=0 16ms=0 17ms=0 18ms=0 19ms=0 20ms=0 21ms=0 22ms=0 23ms=0 24ms=0 25ms=0 26ms=0 27ms=0 28ms=0 29ms=0 30ms=0 31ms=0 32ms=0 34ms=0 36ms=0 38ms=0 40ms=0 42ms=0 44ms=0 46ms=0 48ms=0 53ms=0 57ms=0 61ms=0 65ms=0 69ms=0 73ms=0 77ms=1 81ms=1 85ms=2 89ms=1 93ms=3 97ms=1 101ms=1 105ms=1 109ms=1 113ms=1 117ms=4 121ms=1 125ms=2 129ms=1 133ms=0 150ms=25 200ms=15 250ms=7 300ms=3 350ms=0 400ms=3 450ms=5 500ms=6 550ms=8 600ms=14 650ms=14 700ms=13 750ms=10 800ms=14 850ms=4 900ms=16 950ms=13 1000ms=10 1050ms=18 1100ms=9 1150ms=17 1200ms=28 1250ms=32 1300ms=25 1350ms=16 1400ms=7 1450ms=7 1500ms=7 1550ms=4 1600ms=1 1650ms=4 1700ms=4 1750ms=6 1800ms=1 1850ms=3 1900ms=2 1950ms=0 2000ms=2 2050ms=1 2100ms=0 2150ms=1 2200ms=0 2250ms=0 2300ms=0 2350ms=0 2400ms=0 2450ms=0 2500ms=0 2550ms=0 2600ms=0 2650ms=0 2700ms=0 2750ms=1 2800ms=0 2850ms=0 2900ms=0 2950ms=0 3000ms=0 3050ms=0 3100ms=0 3150ms=0 3200ms=0 3250ms=0 3300ms=0 3350ms=0 3400ms=0 3450ms=0 3500ms=0 3550ms=0 3600ms=0 3650ms=0 3700ms=0 3750ms=0 3800ms=0 3850ms=0 3900ms=0 3950ms=0 4000ms=0 4050ms=0 4100ms=0 4150ms=0 4200ms=0 4250ms=0 4300ms=0 4350ms=0 4400ms=0 4450ms=0 4500ms=0 4550ms=0 4600ms=0 4650ms=0 4700ms=0 4750ms=0 4800ms=0 4850ms=0 4900ms=0 4950ms=0
+50th gpu percentile: 4950ms
+90th gpu percentile: 4950ms
+95th gpu percentile: 4950ms
+99th gpu percentile: 4950ms
+GPU HISTOGRAM: 1ms=0 2ms=0 3ms=1 4ms=0 5ms=2 6ms=1 7ms=3 8ms=3 9ms=8 10ms=4 11ms=4 12ms=9 13ms=6 14ms=6 15ms=3 16ms=4 17ms=9 18ms=9 19ms=7 20ms=10 21ms=10 22ms=5 23ms=8 24ms=6 25ms=8 4950ms=268
+Font Cache (CPU):
+  Size: 666.99 kB 
+  Glyph Count: 72 
+CPU Caches:
+GPU Caches:
+  Other:
+    Other: 34.44 KB (1 entry)
+    Buffer Object: 2.05 KB (2 entries)
+  Shadow Gaussian Falloff:
+    Texture: 128.00 bytes (1 entry)
+  Image:
+    Texture: 108.14 KB (2 entries)
+  Scratch:
+    RenderTarget: 576.00 KB (4 entries)
+    Buffer Object: 174.00 KB (5 entries)
+    Texture: 8.09 MB (3 entries)
+Other Caches:
+                         Current / Maximum
+  Layers Total           0.00 KB (numLayers = 0)
+Total GPU memory usage:
+  9394840 bytes, 8.96 MB (570.07 KB is purgeable)
+
+
+Pipeline=Skia (OpenGL)
+Profile data in ms:
+
+	ru.argeda.powder/ru.argeda.powder.MainActivity/android.view.ViewRootImpl@3b8fb62 (visibility=0)
+View hierarchy:
+
+  ru.argeda.powder/ru.argeda.powder.MainActivity/android.view.ViewRootImpl@3b8fb62
+  190 views, 340.94 kB of render nodes
+
+
+Total ViewRootImpl   : 1
+Total attached Views : 190
+Total RenderNode     : 340.94 kB (used) / 686.82 kB (capacity)
+
